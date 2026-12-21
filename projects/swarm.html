@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Robots That Sort Out Traffic Among Themselves | Kaveesh Chaudhari</title>
-    <meta name="description" content="A grid-based simulator for decentralized multi-agent path planning with A*, local path sharing and intersection conflict resolution.">
+    <title>Robots That Push Boxes Without Crashing Into Each Other | Kaveesh Chaudhari</title>
+    <meta name="description" content="A grid-world simulator for multi-robot box pushing, using prioritized space-time A* with a shared reservation table.">
     <meta name="author" content="Kaveesh Chaudhari">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232c6a58'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' font-weight='600' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,15 +30,15 @@
         <a href="../index.html#projects" class="back-link">&larr; Back home</a>
 
         <p class="article-kicker">Project · Multi-agent planning</p>
-        <h1>Robots that sort out traffic among themselves</h1>
+        <h1>Robots that push boxes without crashing into each other</h1>
         <p class="lede">
-            A grid-world simulator where each robot plans its own route and works out right of way with its
-            neighbours. There is no central controller telling anyone what to do.
+            A grid-world simulator where several robots push boxes to their goals at the same time. Each robot plans
+            through space and time, and books the cells it will use so that the robots after it plan around it.
         </p>
 
         <div class="article-meta">
-            <span class="status in-progress">In progress</span>
-            <span>Python · A* search</span>
+            <span class="status">Working prototype</span>
+            <span>Python · Tkinter · Space-time A*</span>
             <a href="https://github.com/1sznkaveesh/Swarm_System" target="_blank" rel="noopener">Code</a>
         </div>
 
@@ -48,66 +48,98 @@
                 Your browser does not support embedded video. <a href="../assets/video/swarm-demo.mp4">Download the clip</a>.
             </video>
             <figcaption>
-                <b>Video 1.</b> Three agents planning concurrently. Dotted lines are each agent's planned path. The runtime
-                monitor on the left reports per-agent fitness, moves, waits and turns.
+                <b>Video 1.</b> Three robots delivering boxes. Dotted lines are the planned paths. The panel on the left
+                reports each robot's score, moves, waits and turns.
             </figcaption>
         </figure>
 
         <div class="prose">
 
             <p>
-                This project explores decentralized path planning and coordination for small-scale multi-robot systems.
-                A central controller is a single point of failure and a processing bottleneck, so here each agent runs its
-                own A* search on a shared discrete grid and coordinates only with nearby agents. The aim is multi-robot
-                routing that scales without large spikes in computation.
+                Getting one robot to a goal on a grid is an ordinary shortest-path problem. Several robots sharing the
+                same grid is harder: two plans that are each fine on their own can collide halfway, and swapping two
+                robots head-on is just as bad. Pushing a box adds a second constraint, since a robot can only push in the
+                direction it faces and sometimes has to walk around the box first.
             </p>
-
-            <h2 id="components">Components</h2>
-
-            <p>The simulator exposes three interaction modes for setting up a scenario:</p>
-
-            <ul class="components">
-                <li>
-                    <strong>Robot nodes</strong>
-                    Agents that plan and follow paths through the grid in their own local frame, each tracking its
-                    position relative to its neighbourhood.
-                </li>
-                <li>
-                    <strong>Cargo boxes (task allocation)</strong>
-                    Static task locations. Agents pair themselves with tasks by negotiating with adjacent agents, without
-                    a central dispatcher.
-                </li>
-                <li>
-                    <strong>Target goals</strong>
-                    Destination points that multiple agents converge on, with crossing priorities updated on the fly to
-                    avoid deadlock.
-                </li>
-            </ul>
-
-            <h2 id="conflicts">Conflict resolution</h2>
 
             <p>
-                The main problem is deadlock at intersections. Instead of broadcasting to the whole network, agents share
-                their planned paths only with nearby agents. When two planned trajectories cross, the agents involved
-                stagger their movements, with one waiting while the other passes. This reduces total waiting time during
-                simultaneous crossings.
+                You place robots, boxes and goals by clicking on a 12 &times; 12 grid. The planner then assigns tasks,
+                plans every route, and animates the result.
             </p>
 
-            <h2 id="metrics">Runtime metrics</h2>
+            <h2 id="assignment">Who takes which box</h2>
 
-            <p>A live monitor tracks each agent so the planner's behaviour can be measured and tuned:</p>
+            <p>
+                Each box is matched to its nearest free goal. Robot&ndash;box pairs are then chosen greedily by total
+                Manhattan cost (robot to box, plus box to goal), cheapest first, so each robot gets at most one box. This is
+                simple rather than optimal; the Hungarian algorithm would minimize the total cost.
+            </p>
+
+            <h2 id="planning">Planning in space and time</h2>
+
+            <p>
+                Each robot runs A* over states <code>(robot cell, heading, box cell, time)</code>. Including time is what
+                lets a robot plan to <em>wait</em> for a cell to clear, rather than only route around it. The actions and
+                their costs are:
+            </p>
+
+            <div class="table-wrap">
+                <table>
+                    <caption>Table 1. Actions available to each robot.</caption>
+                    <thead>
+                        <tr><th>Action</th><th class="num">Cost</th><th>Effect</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Move forward</td><td class="num">10</td><td>One cell along the heading; pushes the box if it is in front</td></tr>
+                        <tr><td>Wait</td><td class="num">2</td><td>Stay in place for one tick</td></tr>
+                        <tr><td>Turn left or right</td><td class="num">25</td><td>Rotate in place for one tick</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>
+                Turning is expensive on purpose, so the planner prefers straight pushes. The heuristic is the Manhattan
+                distance from robot to box plus box to goal, and the search stops when the box reaches its goal.
+            </p>
+
+            <h2 id="reservations">Avoiding each other</h2>
+
+            <p>
+                Robots are planned one at a time, starting with the one farthest from its box. Each committed plan is written
+                into a shared reservation table, which every later robot treats as obstacles in space-time:
+            </p>
 
             <ul class="components">
                 <li>
-                    <strong>Fitness score</strong>
-                    A per-agent score based on path efficiency, energy use and whether the agent reached its goal.
+                    <strong>Vertex reservations</strong>
+                    <code>(x, y, t)</code> for every cell a robot or its box occupies at each tick, so no two things are
+                    ever in the same cell at the same time.
                 </li>
                 <li>
-                    <strong>Moves, waits and turns</strong>
-                    Counted per agent. Wait counts in particular give direct feedback on how well the local
-                    prioritization rules are working.
+                    <strong>Edge reservations</strong>
+                    <code>(x1, y1, x2, y2, t)</code> for every move, which rules out two robots swapping places head-on.
+                </li>
+                <li>
+                    <strong>Clearing the way</strong>
+                    Once a box is delivered, the robot checks whether its final cell lies on someone else's future path. If
+                    it does, it plans a short escape to the nearest cell nobody needs.
                 </li>
             </ul>
+
+            <p>
+                This is <em>prioritized planning</em>: fast and simple, but incomplete. A robot planned early can block one
+                planned later, so some solvable layouts fail purely because of the order. Conflict-based search would fix
+                that at a higher computational cost, and it is the natural next step.
+            </p>
+
+            <h2 id="metrics">Measuring the plans</h2>
+
+            <p>
+                Each delivery is scored as <code>1000 &minus; (10&middot;moves + 2&middot;waits + 25&middot;turns)</code>,
+                using the same weights as the planner, and the counts are shown live. Wait counts are the most useful
+                signal: they show directly how much robots are getting in each other's way. The repository includes
+                headless unit tests that check the pushing, waiting, turning and head-on-swap cases.
+            </p>
 
         </div>
 

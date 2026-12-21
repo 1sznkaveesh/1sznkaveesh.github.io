@@ -48,7 +48,7 @@
                 </p>
                 <p>
                     My first year was mostly trial and error. I tried a bit of everything to see what would stick,
-                    and along the way built a camera-only SLAM robot, a small multi-robot path-planning simulator,
+                    and along the way built a camera-based SLAM robot, a small multi-robot path-planning simulator,
                     and a motion rig for racing games out of an Arduino and two motors. Somewhere in all that, I became
                     fascinated by <span class="hl">reinforcement learning</span>.
                 </p>
@@ -105,9 +105,9 @@
                             ABS keeps a fast-running legged robot safe with a small learned "safety value" that decides
                             when to hand control to a cautious recovery policy. It breaks when goals are farther away than
                             anything it saw in training, so I tried retraining it online. That fixed the far-goal case
-                            (false-safe 0.97% &rarr; 0.01%) but made everyday safety about 7&times; worse. The same
-                            trade-off showed up again on a second, independently trained policy, and none of the three fixes
-                            I tried got around it.
+                            (false-safe 0.97% &rarr; 0.01%) but made everyday safety about 7&times; worse. None of the three
+                            fixes I tried got around it, and the everyday penalty showed up again on a second,
+                            independently trained policy.
                         </p>
                         <div class="entry-links">
                             <a class="more" href="projects/abs-online-adaptation.html">Read the write-up &rarr;</a>
@@ -156,10 +156,10 @@
                     </a>
                     <div class="card-body">
                         <p class="entry-kicker">ROS 2 · RTAB-Map · Nav2</p>
-                        <h3 class="entry-title"><a href="projects/slam.html">Mapping a maze with just a camera</a></h3>
+                        <h3 class="entry-title"><a href="projects/slam.html">Mapping a maze with a camera instead of LiDAR</a></h3>
                         <p class="entry-desc">
-                            A simulated robot in Gazebo that builds its map from a depth camera instead of LiDAR,
-                            then plans its own way around with Nav2.
+                            A simulated six-wheeled robot in Gazebo that maps a maze with an RGB-D camera and its wheel
+                            odometry instead of LiDAR, then navigates it on its own with Nav2.
                         </p>
                         <div class="entry-links">
                             <a class="more" href="projects/slam.html">See how it works &rarr;</a>
@@ -174,10 +174,10 @@
                     </a>
                     <div class="card-body">
                         <p class="entry-kicker">Multi-agent planning · Python</p>
-                        <h3 class="entry-title"><a href="projects/swarm.html">Robots that sort out traffic among themselves</a></h3>
+                        <h3 class="entry-title"><a href="projects/swarm.html">Robots that push boxes without crashing into each other</a></h3>
                         <p class="entry-desc">
-                            A grid-world simulator where each robot plans its own path with A* and works out right of
-                            way with its neighbours at intersections. There is no central controller.
+                            A grid-world simulator where several robots push boxes to their goals. Each robot plans
+                            through space and time with A*, and books the cells it will use so the others plan around it.
                         </p>
                         <div class="entry-links">
                             <a class="more" href="projects/swarm.html">See how it works &rarr;</a>

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Can a Robot's Safety Switch Learn on the Job? | Kaveesh Chaudhari</title>
-    <meta name="description" content="Retraining the Agile But Safe reach-avoid value online fixes far-goal failures but degrades everyday safety; the trade-off replicates across two independently selected base policies.">
+    <meta name="description" content="Retraining the Agile But Safe reach-avoid value online fixes far-goal failures but degrades everyday safety; the everyday-safety penalty reproduces on a second, independently selected base policy.">
     <meta name="author" content="Kaveesh Chaudhari">
     <meta property="og:title" content="Online Adaptation of a Learned Safety Value">
     <meta property="og:type" content="article">
@@ -52,7 +52,7 @@
                 <li>Head-only online adaptation of the ABS reach-avoid value cut far-goal false-safe collisions from <strong>0.974% to 0.010%</strong>, but raised everyday (in-distribution) false-safe from <strong>0.060% to 0.404%</strong>.</li>
                 <li>The degradation traces to the value map drifting away from the switching threshold: with a near-unit discount, only ~0.2% of training targets are grounded collision labels.</li>
                 <li>Three repair families (replay data, training target, switching rule) were each tested once against pre-declared gates. Each failed at least one.</li>
-                <li>The trade-off replicated on a second, independently selected base policy. A refitted threshold restores safety only by making the robot too conservative to be useful (far-goal reach 77.8% &rarr; 12.2%).</li>
+                <li>On a second, independently selected base policy, the everyday penalty reproduced (0.102% &rarr; 0.619%). That policy's frozen value never showed the far-goal failure, so the far-goal gain could not be replicated. A refitted threshold restores everyday safety only by making the robot too conservative to be useful (far-goal reach 77.8% &rarr; 12.2%).</li>
             </ul>
         </aside>
 
@@ -246,23 +246,25 @@
 
             <div class="table-wrap">
                 <table>
-                    <caption>Table 2. Adapted safety value on two independently selected base policies.</caption>
+                    <caption>Table 2. Frozen &rarr; adapted safety value on two independently selected base policies.</caption>
                     <thead>
-                        <tr><th>Metric (adapted)</th><th class="num">Instance #1 (seed 0)</th><th class="num">Instance #2 (seed 1)</th></tr>
+                        <tr><th>Metric</th><th class="num">Instance #1 (seed 0)</th><th class="num">Instance #2 (seed 1)</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td>Everyday (IID) false-safe</td><td class="num">0.404%</td><td class="num">0.619%</td></tr>
-                        <tr><td>Far-goal (S5) false-safe</td><td class="num">0.010%</td><td class="num">0.088%</td></tr>
-                        <tr><td>Everyday reach</td><td class="num">82.7%</td><td class="num">79.7%</td></tr>
-                        <tr><td>Far-goal reach</td><td class="num">62.0%</td><td class="num">77.8%</td></tr>
+                        <tr><td>Everyday (IID) false-safe</td><td class="num">0.060% &rarr; 0.404%</td><td class="num">0.102% &rarr; 0.619%</td></tr>
+                        <tr><td>Far-goal (S5) false-safe</td><td class="num">0.974% &rarr; 0.010%</td><td class="num hl">0.048% &rarr; 0.088%</td></tr>
+                        <tr><td>Far-goal reach</td><td class="num">50.9% &rarr; 62.0%</td><td class="num">71.4% &rarr; 77.8%</td></tr>
                     </tbody>
                 </table>
             </div>
 
             <p>
-                The same qualitative trade-off appeared again: the far-goal safety gain and the everyday penalty both
-                reproduced. Under the pre-declared gate set, the full replication was not confirmed in one respect: the
-                fitted-threshold floor from the first instance did not reproduce, as described next.
+                The everyday penalty reproduced: adaptation again raised everyday false-safe about sixfold. The far-goal
+                half did not. The second policy's frozen value never had the far-goal failure (0.048%), and adaptation
+                left it slightly worse, though still under the pre-declared 0.10% gate. So the second instance supports
+                the cost of adaptation but not its benefit. Judged against the full set of pre-declared gates, the
+                hypothesis was falsified on this instance, and the mechanism story rests on the first policy alone. The
+                fitted-threshold result also differed, as described next.
             </p>
 
             <h2 id="threshold">The operating-point surprise</h2>
@@ -295,6 +297,15 @@
                 instances, the threshold that buys safety does so by firing recovery far more often, and reach pays for it.
             </p>
 
+            <figure>
+                <img src="../assets/img/abs-operating-point.png" alt="Everyday false-safe rate plotted against far-goal reach for every tested operating point on both instances; none falls in the usable region." loading="lazy">
+                <figcaption>
+                    <b>Figure 4.</b> Every tested operating point, both instances. The shaded box is the usable region
+                    (everyday false-safe &le; 0.20%, far-goal reach &ge; 55%). Frozen baselines are shown for reference;
+                    no adapted or re-thresholded point lands inside the box.
+                </figcaption>
+            </figure>
+
             <h2 id="interpretation">Interpretation</h2>
 
             <p>
@@ -316,7 +327,7 @@
             <h2 id="limitations">Limitations</h2>
 
             <ul>
-                <li>One task (point-goal locomotion with obstacles), one shift type (goal distance), two independently selected base policies.</li>
+                <li>One task (point-goal locomotion with obstacles), one shift type (goal distance), two independently selected base policies, and the far-goal failure itself was only present in one of them.</li>
                 <li>Smoke-scale evaluation (~1,000 environments, ~7,000 steps per held-out seed, 420-second runs), not the paper's full-length evaluation.</li>
                 <li>No paper-scale adaptation budget was tested.</li>
                 <li>Capacity questions (a wider head, an unfrozen backbone) were explicitly not tested.</li>
@@ -328,8 +339,8 @@
 
             <p>
                 The project set out to adapt the safety value to a new regime. The result was not a better method. The
-                useful outcome is a trade-off that reproduces on a second base policy, together with a partial
-                explanation of why it happens. I have not found a way around it.
+                useful outcome is a measured trade-off on one policy, an everyday-safety cost that reproduces on a
+                second, and a partial explanation of why it happens. I have not found a way around it.
             </p>
 
         </div>

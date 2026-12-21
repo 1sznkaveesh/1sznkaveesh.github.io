@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mapping a Maze with Just a Camera | Kaveesh Chaudhari</title>
+    <title>Mapping a Maze with a Camera Instead of LiDAR | Kaveesh Chaudhari</title>
     <meta name="description" content="RGB-D SLAM with RTAB-Map and Nav2 on a simulated mobile robot in ROS 2 and Gazebo, without LiDAR.">
     <meta name="author" content="Kaveesh Chaudhari">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232c6a58'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' font-weight='600' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
@@ -30,9 +30,10 @@
         <a href="../index.html#projects" class="back-link">&larr; Back home</a>
 
         <p class="article-kicker">Project · ROS 2 · Visual SLAM</p>
-        <h1>Mapping a maze with just a camera</h1>
+        <h1>Mapping a maze with a camera instead of LiDAR</h1>
         <p class="lede">
-            A simulated robot that maps, localizes and navigates using only a depth camera, with no LiDAR.
+            A simulated six-wheeled robot that maps a maze, localizes in it and navigates it using an RGB-D camera
+            and its wheel odometry, with no LiDAR.
         </p>
 
         <div class="article-meta">
@@ -53,8 +54,9 @@
 
             <p>
                 This project implements simultaneous localization and mapping (SLAM) on a six-wheeled differential-drive
-                robot in simulation. Instead of LiDAR, the robot builds its map from a simulated depth camera, and that
-                map drives autonomous navigation.
+                robot in ROS 2 and Gazebo. Instead of LiDAR, the robot builds its map from a simulated RGB-D camera,
+                with wheel odometry as the motion estimate between frames, and that map drives autonomous navigation
+                through a maze.
             </p>
 
             <h2 id="system">System</h2>
@@ -62,13 +64,17 @@
             <ul class="components">
                 <li>
                     <strong>3D perception pipeline</strong>
-                    A simulated Intel RealSense D455 depth camera plugin provides RGB and depth streams. RTAB-Map runs
-                    under ROS 2 to build dense 3D point clouds and an occupancy grid while localizing the robot.
+                    A simulated RGB-D camera, sized like an Intel RealSense D455, streams colour and depth at
+                    1280&nbsp;&times;&nbsp;720 and 30&nbsp;Hz. RTAB-Map combines it with the wheel odometry to build a
+                    3D point cloud and a 5&nbsp;cm occupancy grid while localizing the robot. Because the robot drives
+                    on flat ground, the pose graph is restricted to x, y and heading.
                 </li>
                 <li>
                     <strong>Nav2 integration</strong>
-                    The Nav2 stack consumes the generated SLAM map to plan global paths to goal poses and follow them
-                    through corridors.
+                    Nav2 plans on RTAB-Map's occupancy grid with the NavFn planner and follows the path with a Regulated
+                    Pure Pursuit controller. A local costmap built from the depth point cloud catches obstacles the
+                    map missed. A custom behaviour tree replans once a second and, when the robot gets stuck, clears the
+                    costmaps, turns in place and waits before trying again.
                 </li>
                 <li>
                     <strong>Clock synchronization</strong>

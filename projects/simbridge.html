@@ -56,14 +56,20 @@
 
             <ul class="components">
                 <li>
-                    <strong>Telemetry processing</strong>
-                    A Python script interfaces with Assetto Corsa's telemetry API and reads live physics data
-                    (accelerations, orientation and force terms) from the game.
+                    <strong>Telemetry</strong>
+                    A Python script subscribes to Assetto Corsa's UDP telemetry stream and decodes each car-update
+                    packet: speed, RPM, gear, throttle, brake, steering and the surge, sway and heave accelerations.
                 </li>
                 <li>
                     <strong>Actuator mixing</strong>
-                    Vehicle motion is mixed into per-motor targets. Pitch loads both channels equally, while roll shifts
-                    the balance between them in opposite directions.
+                    The accelerations are converted to g, small values are ignored (&plusmn;0.02 g deadband), and they are
+                    mixed into one target per motor. Braking, acceleration and bumps move both motors together;
+                    cornering moves them in opposite directions so the seat tilts.
+                </li>
+                <li>
+                    <strong>Smoothing and limits</strong>
+                    Each target is clamped, passed through an exponential filter, and mapped to a motor position with
+                    hard travel limits so the mechanism can never be driven to its ends.
                 </li>
                 <li>
                     <strong>Hardware bridge</strong>
@@ -71,6 +77,16 @@
                     for each motor with PID control using potentiometer feedback.
                 </li>
             </ul>
+
+            <p>The mixer is two lines:</p>
+
+<pre><code>motor1 = 0.35·surge + 0.15·heave + 0.45·sway
+motor2 = 0.35·surge + 0.15·heave &minus; 0.45·sway</code></pre>
+
+            <p>
+                Sway gets the largest weight because cornering is what a two-motor seat can express best. Heave is kept
+                small so that kerbs and bumps don't swamp the slower, more informative forces.
+            </p>
 
             <div class="media-split">
                 <figure class="portrait">
