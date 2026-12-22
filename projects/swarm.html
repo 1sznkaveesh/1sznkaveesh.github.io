@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Robots That Push Boxes Without Crashing Into Each Other | Kaveesh Chaudhari</title>
-    <meta name="description" content="A grid-world simulator for multi-robot box pushing, using prioritized space-time A* with a shared reservation table.">
+    <title>Robots That Share Out the Work by Themselves | Kaveesh Chaudhari</title>
+    <meta name="description" content="A decentralized robot swarm in simulation: robots push boxes onto goals with as little total energy as possible, using their own cameras and trading jobs by radio, with no central planner.">
     <meta name="author" content="Kaveesh Chaudhari">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232c6a58'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' font-weight='600' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,122 +29,243 @@
     <main class="container article">
         <a href="../index.html#projects" class="back-link">&larr; Back home</a>
 
-        <p class="article-kicker">Project · Multi-agent planning</p>
-        <h1>Robots that push boxes without crashing into each other</h1>
+        <p class="article-kicker">Project · Multi-robot systems</p>
+        <h1>Robots that share out the work by themselves</h1>
         <p class="lede">
-            A grid-world simulator where several robots push boxes to their goals at the same time. Each robot plans
-            through space and time, and books the cells it will use so that the robots after it plan around it.
+            A simulated robot swarm that pushes coloured boxes onto matching goals while using as little total
+            energy as possible. No robot is in charge: each one sees through its own camera, and they split the
+            work by trading jobs over radio.
         </p>
 
         <div class="article-meta">
-            <span class="status">Working prototype</span>
-            <span>Python · Tkinter · Space-time A*</span>
-            <a href="https://github.com/1sznkaveesh/Swarm_System" target="_blank" rel="noopener">Code</a>
+            <span class="status">Working simulator</span>
+            <span>Python · NumPy · Pygame</span>
+            <a href="https://github.com/1sznkaveesh/Decentralized-UGV-Swarm" target="_blank" rel="noopener">Code</a>
         </div>
 
         <figure>
-            <video controls preload="metadata" playsinline poster="../assets/img/swarm-demo-poster.jpg">
-                <source src="../assets/video/swarm-demo.mp4" type="video/mp4">
-                Your browser does not support embedded video. <a href="../assets/video/swarm-demo.mp4">Download the clip</a>.
+            <video controls loop muted preload="metadata" playsinline poster="../assets/img/swarm-delivery-poster.jpg">
+                <source src="../assets/video/swarm-delivery-demo.mp4" type="video/mp4">
+                Your browser does not support embedded video. <a href="../assets/video/swarm-delivery-demo.mp4">Download the clip</a>.
             </video>
             <figcaption>
-                <b>Video 1.</b> Three robots delivering boxes. Dotted lines are the planned paths. The panel on the left
-                reports each robot's score, moves, waits and turns.
+                <b>Video 1.</b> Robots A, B and C (circles) push boxes R, G and B (small squares) onto their goals
+                (large squares). Each arrow is a push still to be done, labelled with the job and the robot holding it.
+                The panel shows every robot's energy and plan, where each robot believes the boxes are, and the radio
+                messages.
             </figcaption>
         </figure>
 
         <div class="prose">
 
             <p>
-                Getting one robot to a goal on a grid is an ordinary shortest-path problem. Several robots sharing the
-                same grid is harder: two plans that are each fine on their own can collide halfway, and swapping two
-                robots head-on is just as bad. Pushing a box adds a second constraint, since a robot can only push in the
-                direction it faces and sometimes has to walk around the box first.
+                Last semester I built a version of this in which one central planner told every robot where to go. It
+                is still in the repository, and described at the end of this page. This time I wanted to remove the
+                planner completely. Every robot runs the same code and knows only what it was told, what its own
+                camera shows and what it hears on the radio, and the team still has to deliver every box cheaply.
+            </p>
+
+            <h2 id="setup">The setup</h2>
+
+            <ul>
+                <li>The arena is a 10&nbsp;&times;&nbsp;10 grid of line crossings, 20&nbsp;cm apart, and the robots follow the lines.</li>
+                <li>Each tick, a robot drives one cell, turns 90&deg; in place, or waits. Energy: driving 1, pushing 1.5, turning 0.5, waiting 0.</li>
+                <li>Boxes can only be pushed, one at a time, and never onto the edge of the arena, because no robot could push them back off it.</li>
+                <li>The robots are given the map and where each box and goal is supposed to be. That information can be wrong.</li>
+            </ul>
+
+            <h2 id="knowledge">What a robot knows</h2>
+
+            <p>
+                No robot ever reads the true state of the arena. The simulator holds it, but a robot only has its
+                starting position, what it was told, a simulated depth camera (100&deg; field of view, 2.5&nbsp;m range,
+                with range and bearing noise) and the radio. Messages arrive one tick late and can be lost. All robots
+                decide at the same moment, and then the simulator carries out every move together.
+            </p>
+
+            <h2 id="jobs">From boxes to jobs</h2>
+
+            <p>
+                Every robot plans the cheapest push route for every box. Because they all use the same planner on the
+                same information, they all arrive at the same routes without having to agree on them.
             </p>
 
             <p>
-                You place robots, boxes and goals by clicking on a 12 &times; 12 grid. The planner then assigns tasks,
-                plans every route, and animates the result.
+                A route is cut wherever the box turns, and each straight piece becomes a <em>job</em>: stand behind the
+                box and push it a number of cells. Turns are where handovers can happen. One robot can push a box to a
+                corner and another can take it from there. On a straight line it is always cheaper for the same robot to
+                keep pushing.
             </p>
 
-            <h2 id="assignment">Who takes which box</h2>
-
             <p>
-                Each box is matched to its nearest free goal. Robot&ndash;box pairs are then chosen greedily by total
-                Manhattan cost (robot to box, plus box to goal), cheapest first, so each robot gets at most one box. This is
-                simple rather than optimal; the Hungarian algorithm would minimize the total cost.
+                Boxes can also block each other. If the red box's route passes over the cell where the green box is
+                waiting, green has to move first. These "before" rules are worked out from the routes, so again every
+                robot reaches the same answer on its own.
             </p>
 
-            <h2 id="planning">Planning in space and time</h2>
+            <h2 id="trading">Trading jobs</h2>
 
             <p>
-                Each robot runs A* over states <code>(robot cell, heading, box cell, time)</code>. Including time is what
-                lets a robot plan to <em>wait</em> for a cell to clear, rather than only route around it. The actions and
-                their costs are:
+                Each robot broadcasts the jobs it holds, the order it will do them in, and its position. Since everyone
+                uses the same energy costs, any robot can work out what a job would cost any other robot. The robots
+                take turns, and on its turn a robot can:
+            </p>
+
+            <ol>
+                <li><strong>Claim</strong> a job nobody holds, if it is the cheapest robot for that job.</li>
+                <li><strong>Take over</strong> a job, or all the remaining jobs of one box, if that lowers the team's total energy by more than 0.5.</li>
+            </ol>
+
+            <p>
+                Every take-over makes the total smaller, so trading has to end. Once the claims stop changing, the
+                robots start to move. In the layout in Video 1, trading produces three handovers and a total of 47.5
+                energy. Giving each robot one whole box instead costs 57.
+            </p>
+
+            <h2 id="first-attempts">What didn't work first</h2>
+
+            <p>The first versions shared out the jobs more simply, and each one broke in its own way:</p>
+
+            <ul class="components">
+                <li>
+                    <strong>All robots bidding at once</strong>
+                    They kept swapping the same jobs back and forth forever. Taking turns fixed it.
+                </li>
+                <li>
+                    <strong>Bidding on single jobs only</strong>
+                    Trading ended, but often on a poor plan that no single swap could improve. Letting a robot take
+                    all the remaining jobs of a box gets it out of those.
+                </li>
+                <li>
+                    <strong>Planning each box on its own</strong>
+                    Boxes were pushed into spots where other boxes were waiting, which wasted energy. The "before"
+                    rules prevent this.
+                </li>
+            </ul>
+
+            <h2 id="moving">Moving without collisions</h2>
+
+            <p>
+                A robot drives to the spot behind its box, waits until the box is there and every earlier job is done,
+                and then pushes. Waiting costs nothing, so robots wait rather than take detours. When two robots want the
+                same cell, the one doing the more important work goes first: pushing, then driving to a job, then having
+                no job, with ties broken by name. The other one steps aside.
+            </p>
+
+            <h2 id="recovery">When things go wrong</h2>
+
+            <div class="table-wrap">
+                <table>
+                    <caption>Table 1. How the robots react when the world doesn't match what they were told.</caption>
+                    <thead>
+                        <tr><th>What happens</th><th>What the robots do</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>The camera shows a box somewhere else in two frames in a row</td><td>Correct its position, tell everyone, and plan again</td></tr>
+                        <tr><td>The box to push is not there</td><td>Report it missing. Robots without a job turn and look for it</td></tr>
+                        <tr><td>A push doesn't move the box</td><td>Something unseen is behind it. Mark that cell as blocked for everyone and plan around it</td></tr>
+                        <tr><td>Pushing on would lock a box in for good</td><td>Stop and plan again</td></tr>
+                        <tr><td>Radio messages get lost</td><td>Every robot repeats what it knows at least every 5 ticks, and newer information replaces older</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h2 id="results">Results</h2>
+
+            <p>
+                The swarm is compared with two central plans that are worked out outside the simulation, and every
+                plan is then run in the simulator, so waiting and detours count too. The first tries every way of
+                splitting and ordering the same jobs among the robots. It is the best possible split by the robots' own
+                cost estimate, though not a true optimum, since each box's route is fixed in advance. The second gives
+                each robot one whole box with no handovers, like last semester's system.
             </p>
 
             <div class="table-wrap">
                 <table>
-                    <caption>Table 1. Actions available to each robot.</caption>
+                    <caption>Table 2. Mean energy over 100 random layouts with 3 robots. All three delivered every box.</caption>
                     <thead>
-                        <tr><th>Action</th><th class="num">Cost</th><th>Effect</th></tr>
+                        <tr><th>Plan</th><th class="num">Mean energy</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td>Move forward</td><td class="num">10</td><td>One cell along the heading; pushes the box if it is in front</td></tr>
-                        <tr><td>Wait</td><td class="num">2</td><td>Stay in place for one tick</td></tr>
-                        <tr><td>Turn left or right</td><td class="num">25</td><td>Rotate in place for one tick</td></tr>
+                        <tr><td>Best central split of the same jobs</td><td class="num">47.5</td></tr>
+                        <tr><td>This swarm (no central planner)</td><td class="num hl">48.6</td></tr>
+                        <tr><td>One box per robot, no handovers</td><td class="num">53.8</td></tr>
                     </tbody>
                 </table>
             </div>
 
             <p>
-                Turning is expensive on purpose, so the planner prefers straight pushes. The heuristic is the Manhattan
-                distance from robot to box plus box to goal, and the search stops when the box reaches its goal.
+                The swarm used less energy than one box per robot on 82 of the layouts, more on 13, and the same on 5.
+                On average it is 2.3% above the best central split, without any robot ever seeing the whole picture.
             </p>
 
-            <h2 id="reservations">Avoiding each other</h2>
+            <p>Adding robots helps, and the gap to the central split stays small:</p>
+
+            <div class="table-wrap">
+                <table>
+                    <caption>Table 3. Mean energy over the same 50 random box layouts with 2 to 5 robots. Every run delivered every box.</caption>
+                    <thead>
+                        <tr><th>Robots</th><th class="num">Best central split</th><th class="num">This swarm</th><th class="num">One box per robot</th><th class="num">Handovers (total)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>2</td><td class="num">50.6</td><td class="num hl">51.7</td><td class="num">53.0</td><td class="num">28</td></tr>
+                        <tr><td>3</td><td class="num">48.8</td><td class="num hl">50.0</td><td class="num">55.3</td><td class="num">43</td></tr>
+                        <tr><td>4</td><td class="num">47.8</td><td class="num hl">47.9</td><td class="num">52.6</td><td class="num">65</td></tr>
+                        <tr><td>5</td><td class="num">46.3</td><td class="num hl">47.4</td><td class="num">51.3</td><td class="num">84</td></tr>
+                    </tbody>
+                </table>
+            </div>
 
             <p>
-                Robots are planned one at a time, starting with the one farthest from its box. Each committed plan is written
-                into a shared reservation table, which every later robot treats as obstacles in space-time:
+                To test the recovery behaviour, I ran 1,440 simulations: 60 random layouts, with 2 to 5 robots, with 0 to
+                2 boxes not where the robots were told, and with and without noise (10% missed camera detections, range
+                errors, and 20% of radio messages lost). In 1,437 of them every box was delivered, and no box was ever
+                pushed onto the edge. There were 20 bumps in total. The 3 failures are all the same layout with 2
+                misplaced boxes. There, three boxes (one of them misplaced) and a pillar end up locked in a 2&nbsp;&times;&nbsp;2
+                block that no push can break up.
             </p>
 
-            <ul class="components">
-                <li>
-                    <strong>Vertex reservations</strong>
-                    <code>(x, y, t)</code> for every cell a robot or its box occupies at each tick, so no two things are
-                    ever in the same cell at the same time.
-                </li>
-                <li>
-                    <strong>Edge reservations</strong>
-                    <code>(x1, y1, x2, y2, t)</code> for every move, which rules out two robots swapping places head-on.
-                </li>
-                <li>
-                    <strong>Clearing the way</strong>
-                    Once a box is delivered, the robot checks whether its final cell lies on someone else's future path. If
-                    it does, it plans a short escape to the nearest cell nobody needs.
-                </li>
+            <p>
+                The energy results can be reproduced with <code>scripts/benchmark_delivery.py</code> in the
+                repository, which also has 74 tests.
+            </p>
+
+            <h2 id="limits">Limitations</h2>
+
+            <ul>
+                <li>Robots trade one job or one whole box at a time, so better swaps involving several jobs are missed.</li>
+                <li>Each box has one fixed route. Planning routes and trades together could save more.</li>
+                <li>Finding the best order of jobs is exact, which gets slow with many boxes. A robot holding more than 9 jobs keeps them in the order it received them.</li>
+                <li>A box hidden behind the one being pushed is only found by bumping into it.</li>
+                <li>Everything runs in simulation. The camera and radio are models, not real hardware.</li>
             </ul>
 
-            <p>
-                This is <em>prioritized planning</em>: fast and simple, but incomplete. A robot planned early can block one
-                planned later, so some solvable layouts fail purely because of the order. Conflict-based search would fix
-                that at a higher computational cost, and it is the natural next step.
-            </p>
-
-            <h2 id="metrics">Measuring the plans</h2>
+            <h2 id="centralized">Where it started</h2>
 
             <p>
-                Each delivery is scored as <code>1000 &minus; (10&middot;moves + 2&middot;waits + 25&middot;turns)</code>,
-                using the same weights as the planner, and the counts are shown live. Wait counts are the most useful
-                signal: they show directly how much robots are getting in each other's way. The repository includes
-                headless unit tests that check the pushing, waiting, turning and head-on-swap cases.
+                Last semester's version took the opposite approach: one planner controlled every robot. It paired
+                robots with boxes greedily, planned each robot's path with A* over position, heading, box position and
+                time, and avoided collisions by writing each committed path into a shared reservation table that later
+                robots planned around. It worked, but planning robots in a fixed order can miss solutions, and boxes were
+                never handed over between robots. That version is kept in the repository's
+                <a href="https://github.com/1sznkaveesh/Decentralized-UGV-Swarm/tree/decentralized-swarm/centralized" target="_blank" rel="noopener"><code>centralized/</code></a> folder.
             </p>
+
+            <figure>
+                <video controls preload="metadata" playsinline poster="../assets/img/swarm-centralized-poster.jpg">
+                    <source src="../assets/video/swarm-centralized-demo.mp4" type="video/mp4">
+                    Your browser does not support embedded video. <a href="../assets/video/swarm-centralized-demo.mp4">Download the clip</a>.
+                </video>
+                <figcaption>
+                    <b>Video 2.</b> Last semester's centralized version. Dotted lines are the planned paths, and the panel
+                    on the left shows each robot's score, moves, waits and turns.
+                </figcaption>
+            </figure>
 
         </div>
 
         <div class="article-end">
-            <a class="btn btn-primary" href="https://github.com/1sznkaveesh/Swarm_System" target="_blank" rel="noopener">Code on GitHub</a>
+            <a class="btn btn-primary" href="https://github.com/1sznkaveesh/Decentralized-UGV-Swarm" target="_blank" rel="noopener">Code on GitHub</a>
             <a class="btn" href="../index.html#projects">&larr; Back home</a>
         </div>
     </main>
