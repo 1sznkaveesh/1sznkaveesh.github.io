@@ -96,14 +96,14 @@
                         <img src="assets/img/abs-robot.jpg" alt="" loading="lazy">
                     </a>
                     <div>
-                        <h3 class="entry-title"><a href="projects/abs.html">How far can a fast robot trust its safety switch?</a></h3>
-                        <p class="entry-basis">Reproducing and extending <em>Agile But Safe</em> (He et al., RSS 2024) · Isaac Gym, Unitree Go1</p>
+                        <h3 class="entry-title"><a href="projects/abs.html">Rebuilding Agile But Safe and testing it among moving obstacles</a></h3>
+                        <p class="entry-basis">Based on <em>Agile But Safe</em> (He et al., RSS 2024) · Isaac Gym, Unitree Go1</p>
                         <p class="entry-desc">
-                            ABS lets a robot sprint between obstacles while a small network decides when to back off. My first
-                            idea, to keep training that network as the robot runs, made normal runs less safe. A full
-                            reproduction then showed what it is missing: motion. Among walking obstacles crashes rise from
-                            3.9% to 38.0%. Retraining with speeds estimated from past distance rays brings them down to 20.6%,
-                            but a network with memory does about as well.
+                            ABS lets a robot dog run fast between obstacles and get out of the way before it hits one. I rebuilt it
+                            in simulation. My first try at improving it made the robot crash more often on normal runs. Then I let some
+                            of the obstacles walk, and crashes went from 3.9% to 38%. A robot that estimates how fast things around it
+                            move gets that down to about 21% with perfect sensors. With imperfect ones it still helps, but a known
+                            method does just as well.
                         </p>
                         <div class="entry-links">
                             <a class="more" href="projects/abs.html">Read the write-up &rarr;</a>

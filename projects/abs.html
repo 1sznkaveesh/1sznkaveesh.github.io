@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>How Far Can a Fast Robot Trust Its Safety Switch? | Kaveesh Chaudhari</title>
-    <meta name="description" content="Agile But Safe reproduced and extended in simulation. Retraining its safety network during use made normal runs less safe. Among walking obstacles crashes rise from 3.9% to 38.0%; estimating their speeds from past distance rays brings them down to 20.6%.">
+    <title>Rebuilding Agile But Safe | Kaveesh Chaudhari</title>
+    <meta name="description" content="Agile But Safe lets a robot dog run fast between obstacles. I rebuilt it in simulation, let some of the obstacles walk, and brought its crashes among them down from 38% to about 21% with perfect sensors.">
     <meta name="author" content="Kaveesh Chaudhari">
-    <meta property="og:title" content="How far can a fast robot trust its safety switch?">
+    <meta property="og:title" content="Rebuilding Agile But Safe and testing it among moving obstacles">
     <meta property="og:type" content="article">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232c6a58'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' font-weight='600' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,12 +31,13 @@
     <main class="container article">
         <a href="../index.html#research" class="back-link">&larr; Back home</a>
 
-        <p class="article-kicker">Research · Reproducing and extending <em>Agile But Safe</em> (He et al., RSS 2024)</p>
-        <h1>How far can a fast robot trust its safety switch?</h1>
+        <p class="article-kicker">Research · Based on <em>Agile But Safe</em> (He et al., RSS 2024)</p>
+        <h1>Rebuilding Agile But Safe and testing it among moving obstacles</h1>
         <p class="lede">
-            <em>Agile But Safe</em> (ABS) lets a four-legged robot sprint between obstacles and back off just before it hits
-            one. I reproduced it, tried twice to improve the part that decides when to back off, and measured what that part
-            cannot see.
+            Agile But Safe (ABS) lets a robot dog run fast between obstacles and get out of the way before it hits one. I
+            rebuilt it in simulation, found that with perfect sensors it crashes about ten times as often when some of the
+            obstacles walk, and brought those crashes down from 38% to 21% of the runs. With imperfect sensors they went from
+            44% to 28%.
         </p>
 
         <div class="article-meta">
@@ -46,221 +47,26 @@
             <a href="https://arxiv.org/abs/2401.17583" target="_blank" rel="noopener">Original paper</a>
         </div>
 
-        <figure class="wide-block">
-            <video controls loop muted preload="metadata" playsinline poster="../assets/img/abs-comparison-poster.jpg">
-                <source src="../assets/video/abs-comparison.mp4" type="video/mp4">
-                Your browser does not support embedded video. <a href="../assets/video/abs-comparison.mp4">Download the clip</a>.
-            </video>
-            <figcaption>
-                <b>Video 1.</b> Original ABS (above) and my latest version (below) on the same three maps, drawn from recorded
-                paths. These are the first three maps on which a walking obstacle in view hits the original later than 1.2 s
-                after the start. The latest version arrives on two of them and is hit on one. The shaded area is what the
-                robot's rays cover.
-            </figcaption>
-        </figure>
-
-        <ol class="steps wide-block" aria-label="The four stages">
-            <li><a href="#first"><b>1. First approach</b><strong>5.1 &rarr; 7.2%</strong>crash in normal runs with the retrained switch. The second policy got worse too, so I closed it.</a></li>
-            <li><a href="#reproduction"><b>2. Full reproduction</b><strong>76.7%</strong>arrive and 4.5% crash. The paper reports 79.1 and 5.7.</a></li>
-            <li><a href="#stuck"><b>3. Stuck robots</b><strong>76.1 &rarr; 94.7%</strong>arrive once the robot remembers which way is blocked.</a></li>
-            <li><a href="#new"><b>4. New approach</b><strong>38.0 &rarr; 20.6%</strong>crash among walking obstacles after retraining with an estimate of their speed, from exact rays.</a></li>
-        </ol>
-
         <div class="prose">
 
-            <h2 id="background">How ABS works</h2>
+            <h2>What ABS is</h2>
 
             <p>
-                ABS splits the job. A <strong>walking policy</strong> runs to the goal as fast as it can. A small
-                <strong>safety network</strong> watches and predicts how close the robot is to a crash that it can no longer
-                avoid. When that number gets too high, a <strong>recovery policy</strong> takes over and steers away until the
-                danger is gone.
-            </p>
-
-            <div class="flow">
-                <div><b>What it senses</b>its own motion, the goal and 11 distance rays</div>
-                <span class="arrow" aria-hidden="true">&rarr;</span>
-                <div class="decides"><b>Safety network</b>How close is a crash?</div>
-                <span class="arrow" aria-hidden="true">&rarr;</span>
-                <div class="acts">
-                    <div><b>Far: walking policy</b>keeps running to the goal</div>
-                    <div><b>Close: recovery policy</b>makes an evasive move</div>
-                </div>
-            </div>
-
-            <p>
-                The network judges a single moment. It learned from goals up to 7.5 m away and from obstacles that stand still.
-                My two approaches start from these two limits.
-            </p>
-
-            <h2 id="first">First approach: keep training the switch</h2>
-
-            <p>
-                <strong>The idea.</strong> What if the goal is farther away than anything the network has seen? With goals 9 to
-                11 m away, my first walking policy crashed without any warning in 1.0% of the runs, against 0.06% at normal
-                distances. So I let the safety network keep learning from the robot's own runs. Only its last layer could
-                change, 65 numbers.
+                A robot dog that runs fast has very little time to react, and one that always slows down takes too long. ABS
+                gives the robot two ways to move. Normally it sprints to its goal and dodges obstacles on the way. In an
+                emergency it switches to a second behaviour that gets it out of the way, without straying further from the goal
+                than it has to. Both are neural networks that learned by trial and error in a simulator.
             </p>
 
             <p>
-                <strong>A working switch hides the crashes it should learn from.</strong> While the recovery policy was allowed
-                to step in, only 213 of 2 million training steps ended in a crash. With recovery off it was 907. A network
-                trained on the first kind of runs crashed in 14.5% of normal runs, one trained on the second kind in 7.2%. ABS
-                itself trains without recovery, and this shows why that matters.
+                A third, much smaller network chooses between them. Fifty times a second it takes in how the robot is moving,
+                where the goal is and how far away things are in 11 directions, and judges whether a crash is coming. On GitHub
+                it is called the safety network. Here I call it the safety switch, and it is the part I mostly worked on.
             </p>
 
             <p>
-                <strong>The result.</strong> Even the better version did not hold up:
-            </p>
-
-            <figure class="wide-block">
-                <div class="chart" style="--value: 82px">
-                    <div>
-                        <p class="title">All crashes, % of runs</p>
-                        <div class="row"><span>Normal goals, policy 1</span><span class="track"><i class="change" style="left:31.9%;width:13.0%"></i><i class="dot before" style="left:31.9%"></i><i class="dot" style="left:44.9%"></i></span><span class="value">5.1 &rarr; 7.2</span></div>
-                        <div class="row"><span>Normal goals, policy 2</span><span class="track"><i class="change" style="left:64.4%;width:30.2%"></i><i class="dot before" style="left:64.4%"></i><i class="dot" style="left:94.6%"></i></span><span class="value">10.3 &rarr; 15.1</span></div>
-                        <div class="row"><span>Far goals, policy 1</span><span class="track"><i class="change" style="left:8.4%;width:3.9%"></i><i class="dot before" style="left:12.4%"></i><i class="dot" style="left:8.4%"></i></span><span class="value">2.0 &rarr; 1.4</span></div>
-                        <div class="row"><span>Far goals, policy 2</span><span class="track"><i class="change" style="left:14.8%;width:17.3%"></i><i class="dot before" style="left:14.8%"></i><i class="dot" style="left:32.1%"></i></span><span class="value">2.4 &rarr; 5.1</span></div>
-                    </div>
-                    <div>
-                        <p class="title">Crashes without warning, % of runs</p>
-                        <div class="row"><span>Normal goals, policy 1</span><span class="track"><i class="change" style="left:5.7%;width:32.7%"></i><i class="dot before" style="left:5.7%"></i><i class="dot" style="left:38.4%"></i></span><span class="value">0.06 &rarr; 0.40</span></div>
-                        <div class="row"><span>Normal goals, policy 2</span><span class="track"><i class="change" style="left:9.7%;width:49.2%"></i><i class="dot before" style="left:9.7%"></i><i class="dot" style="left:59.0%"></i></span><span class="value">0.10 &rarr; 0.62</span></div>
-                        <div class="row"><span>Far goals, policy 1</span><span class="track"><i class="change" style="left:1.0%;width:91.8%"></i><i class="dot before" style="left:92.8%"></i><i class="dot" style="left:1.0%"></i></span><span class="value">0.97 &rarr; 0.01</span></div>
-                        <div class="row"><span>Far goals, policy 2</span><span class="track"><i class="change" style="left:4.6%;width:3.8%"></i><i class="dot before" style="left:4.6%"></i><i class="dot" style="left:8.4%"></i></span><span class="value">0.05 &rarr; 0.09</span></div>
-                    </div>
-                    <p class="key"><span><i class="dot before"></i>original network</span><span><i class="dot"></i>after retraining</span></p>
-                </div>
-                <figcaption>
-                    <b>Figure 1.</b> The safety network before and after retraining, with two walking policies. Goals are 6 to
-                    7.5 m away (normal) or 9 to 11 m (far). Without warning: the recovery policy never took over in that run.
-                </figcaption>
-            </figure>
-
-            <p>
-                At normal distances the robot crashed more often with both policies. At far goals the first policy improved. The
-                second never had the problem I wanted to fix, and it got worse. The robots arrived more often in all four cases, by
-                2 to 11 points. In normal runs they had become bolder, not safer.
-            </p>
-
-            <p>
-                <strong>Why.</strong> Only about 0.2% of the training steps carry the label of a real crash. Everywhere else the
-                network learns from its own predictions. My explanation is that with so little to hold on to, it drifted towards
-                "safe" on average. In normal runs the recovery policy then took over less: in 4.4% instead of 7.6% of the steps
-                with the first policy, in 3.3% instead of 7.5% with the second.
-            </p>
-
-            <p>
-                <strong>Could it be repaired?</strong> I tried three kinds of repair against limits that I had set beforehand. None met them all.
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 1. The repairs. First walking policy, unless the table says otherwise.</caption>
-                    <thead>
-                        <tr><th>Repair</th><th>What happened</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Better training data</td><td>With more crashes in the stored steps, crashes without warning at normal distances still came to 0.51%. The limit was 0.20%.</td></tr>
-                        <tr><td>Tie it closer to the original</td><td>Loosely, the far-goal failure stayed (0.92%). Strictly, the robot hid in recovery and reached 1.3% of the far goals.</td></tr>
-                        <tr><td>A new switching threshold</td><td>First policy: 0.25%, still over the limit. Second policy: 0.03%, but it reached only 12.2% of the far goals instead of 77.8%.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <aside class="verdict" aria-label="How the first approach ended">
-                <h3>How this approach ended</h3>
-                <p>
-                    <strong>What holds.</strong> Retrained in this way, the robot crashed more often in normal runs, with both
-                    policies. And with the first policy, where I tested it, runs in which nothing protects the robot were by
-                    far the better teacher.
-                </p>
-                <p>
-                    <strong>What I got wrong.</strong> I built a cure for a failure that I had seen with one policy, and the second
-                    did not have it. My policies had trained for only 3,000 and 2,000 iterations. And I judged mostly by crashes
-                    without warning, which are a small part of all crashes.
-                </p>
-                <p>
-                    <strong>Mistakes in my code.</strong> A penalty that should have held the network near the original was
-                    computed but never applied. And the new threshold was fitted on runs with recovery for the first policy, on
-                    runs without it for the second. The numbers here are what the code really did.
-                </p>
-                <p>
-                    <strong>What I changed.</strong> Longer training, three policies from the start, every crash counted, and
-                    targets fixed before the final policies were trained.
-                </p>
-            </aside>
-
-            <h2 id="reproduction">Starting again with a full reproduction</h2>
-
-            <p>
-                I trained three walking policies for 10,000 iterations with the official code and tested each on at least 30,000
-                runs. The full system meets the target that I had taken from the paper's numbers and spreads. The walking policy alone
-                narrowly misses its own.
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 2. The reproduction. Average of three walking policies, % of runs.</caption>
-                    <thead>
-                        <tr><th>System</th><th class="num">Arrives</th><th class="num">Crashes</th><th class="num">Out of time</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Full system</td><td class="num hl">76.7</td><td class="num hl">4.5</td><td class="num">18.7</td></tr>
-                        <tr><td>Full system, paper</td><td class="num">79.1</td><td class="num">5.7</td><td class="num">15.2</td></tr>
-                        <tr><td>Walking policy alone</td><td class="num">71.8</td><td class="num">26.9</td><td class="num">1.3</td></tr>
-                        <tr><td>Walking policy alone, paper</td><td class="num">77.3</td><td class="num">21.7</td><td class="num">1.0</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>
-                The official program gives the full system more time than the walking policy alone. With equal settings both arrive
-                about as often (76.4% and 75.7%). What the safety part does is cut crashes, from 22.9% to 6.5%.
-            </p>
-
-            <p class="note">
-                The full system uses the recovery policy that the authors released. With my own, which turns less precisely, 70.6%
-                arrive and 13.7% crash.
-            </p>
-
-            <h2 id="stuck">What stops the robot most often</h2>
-
-            <p>
-                Four out of five failures are not crashes. The robot runs out of time, and in 82 to 92% of those cases it stands in
-                one place while the two policies take turns: one sets off, the other pulls back. Nothing in the system remembers
-                that this way is blocked. So I gave stuck robots a small map of what the rays have seen, and a temporary goal on a
-                way around.
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 3. What stuck robots do next. Arrives / crashes, % of runs, on 3,000 maps for each of three policies. With errors: the robot misjudges its position, and its rays are wrong and late.</caption>
-                    <thead>
-                        <tr><th>System</th><th class="num">Exact sensors</th><th class="num">With errors</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Original ABS</td><td class="num">76.1 / 3.9</td><td class="num">72.8 / 10.0</td></tr>
-                        <tr><td>Random temporary goal</td><td class="num">83.7 / 9.9</td><td class="num">76.3 / 17.0</td></tr>
-                        <tr><td>Way planned on the map</td><td class="num hl">94.7 / 4.4</td><td class="num hl">84.6 / 10.4</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>
-                This works, but it is not new. The paper itself suggests memory, and such planners are well known. The open field
-                helps too: about half of the rescued robots walk around the outside of all obstacles. And the map does nothing
-                against obstacles that move. There the robot crashes in 38.1% of the runs with it and in 38.0% without. That
-                became the next question.
-            </p>
-
-            <h2 id="new">New approach: obstacles that walk</h2>
-
-            <p>
-                The authors say that their safety network can only cope with obstacles that hardly move, and suggest predicting the
-                motion. I wanted to know how much this costs, and what exactly the network has to know. So I let a quarter of the
-                obstacles walk straight ahead at 1.34 m/s, a normal walking speed for people. They never give way.
-                <strong>Crashes rise from 3.9% to 38.0%.</strong>
+                In a test run there are eight obstacles on the way to a goal 6 to 7.5 m away, and the robot has nine seconds. It
+                either makes it to the goal, crashes, or is still somewhere on the way when the time is up.
             </p>
 
             <figure>
@@ -269,120 +75,169 @@
                     Your browser does not support embedded video. <a href="../assets/video/abs-simulator.mp4">Download the clip</a>.
                 </video>
                 <figcaption>
-                    <b>Video 2.</b> Six robots in the simulator with original ABS. Some of the obstacles walk.
+                    <b>Video 1.</b> The original system in the simulator. The six robots are filmed separately, and each starts
+                    again when its run is over. The cylinders are the obstacles, and some of them walk.
                 </figcaption>
             </figure>
 
-            <h3>Why the robot gets hit</h3>
+            <h2>My first idea: let the switch keep learning</h2>
 
             <p>
-                The warning comes too late. To find that out, I trained one safety network that is told the true speeds of the
-                obstacles and one that is not, and swapped their parts. Without the speeds, 30.3% of the runs end in a crash. With
-                the warnings of the network that knows them, it is 22.0%. With only its evasive moves, it stays at 30.8%.
+                The switch was only trained at that goal distance. When I moved the goal to 9 to 11 m, about one run in a
+                hundred ended in a crash that the switch never reacted to, which almost never happened at the normal distance.
+                So I let the switch go on learning from the robot's own runs.
             </p>
 
-            <h3>Letting the robot work out the speeds</h3>
+            <p>
+                The robot did get better at far goals, but at the normal distance it now crashed in 7.2% of the runs instead of
+                5.1%. I repeated everything with a second robot (the same model, trained again from zero). That one crashed more
+                often at both distances, and at the normal one crashes went up from 10.3% to 15.1%. Both also reached the goal
+                more often than before, so it looks like they were taking more risks.
+            </p>
 
             <p>
-                A real robot is not told how fast people walk, but its rays change as they move. I trained a recurrent network to
-                estimate the speed of whatever each ray hits, and gave this estimate to the safety network.
+                I did learn that the training data has to be collected with the emergency behaviour turned off, as it was for
+                these results. With it on, the robot rarely crashes, so there is little to learn from, and the first robot ended
+                up crashing in 14.5% of the runs.
+            </p>
+
+            <p>
+                I also made mistakes. The second robot never had the problem with far goals, so I had been fixing something I
+                had only seen once. I had trained both robots for less time than I should have, and later I found two errors in
+                my code, which are described with the
+                <a href="https://github.com/1sznkaveesh/ABS/tree/research-final" target="_blank" rel="noopener">code of this
+                attempt</a>.
+            </p>
+
+            <h2>Rebuilding all of ABS</h2>
+
+            <p>
+                After that I started again and rebuilt the whole system with the official code before changing anything.
+                Training involves luck, so I trained three robots, for longer, and tested each on at least 30,000 runs. On
+                average they reach the goal in 76.7% of the runs and crash in 4.5%. The paper reports 79.1% and 5.7%. Without
+                the safety switch they crash in 26.9%, which is a bit worse than the 21.7% in the paper. For the emergency
+                behaviour I use the version the authors released, as their own test program does. With the ones I trained
+                myself, 13.7% of the runs end in a crash.
+            </p>
+
+            <p>
+                Most of the failures are not crashes. The robot runs out of time, usually stuck in one place while its two
+                behaviours take turns, one starting to run and the other backing away. It does not remember that this way is
+                blocked. I gave it a small map of what it had already seen and let it plan a way around, and it reached the goal
+                in 94.7% of the runs, up from 76.1% on the same maps. About half of the rescued robots just walked around the
+                outside of the field, though, and planning on a map is an old idea, so I left it there.
+            </p>
+
+            <h2>New approach: obstacles that move</h2>
+
+            <p>
+                The authors write that their switch learned among standing obstacles and only works where things hardly move. I
+                wanted to see what happens when people walk through the scene, so I let a quarter of the obstacles walk straight
+                ahead at 1.34 m/s, a normal walking pace, without avoiding the robot. On the same maps crashes went from 3.9% to
+                38%, and planning with the map did not bring them down.
+            </p>
+
+            <p>
+                The switch only uses what the robot measures right now. An obstacle two metres away looks the same to it whether
+                it is standing or walking towards the robot. To check how much this matters, I trained new switches among
+                walking obstacles and told some of them the true speed of whatever the robot sees, which is only possible in a
+                simulator. The best one with speeds crashes in 22.6% of the runs, the best one without them in 30.7%. When I
+                swapped parts between two such switches, the difference turned out to come from better warnings and not from
+                better evasive moves.
+            </p>
+
+            <p>
+                A real robot is not told these speeds, but it can work them out, because the distances it measures change as
+                things move. I trained a network that remembers the last moments and estimates how fast whatever is in front of
+                the robot is moving. The latest version is a switch that learned with the true speeds, among walking obstacles,
+                and gets these estimates instead once it runs.
+            </p>
+
+            <figure class="wide-block">
+                <video controls loop muted preload="metadata" playsinline poster="../assets/img/abs-comparison-poster.jpg">
+                    <source src="../assets/video/abs-comparison.mp4" type="video/mp4">
+                    Your browser does not support embedded video. <a href="../assets/video/abs-comparison.mp4">Download the clip</a>.
+                </video>
+                <figcaption>
+                    <b>Video 2.</b> The same three maps seen from above with perfect sensors, with the original on top and my
+                    latest version below. Green circles walk and grey ones stand. The robot is blue while it sprints ("walking
+                    policy" in the video) and orange in an emergency ("recovery policy"), and the shaded area is what it can
+                    see. These are the first three maps where the original is hit by a walking obstacle it could see, later than
+                    1.2 seconds after the start. My version gets through two of them.
+                </figcaption>
+            </figure>
+
+            <h2>What came out of it</h2>
+
+            <p>
+                With perfect sensors, crashes among walking obstacles fall from 38% to 20.6%, while the robot still reaches the
+                goal as often as the original does. Training among walking obstacles brings 7 of those points, and the speed
+                estimate brings the other 10. On a real robot the measured distances would be a bit wrong and a bit late. With
+                such imperfect sensors crashes fall from 43.7% to 28.4%.
             </p>
 
             <figure class="wide-block">
                 <div class="chart">
                     <div>
-                        <p class="title">Exact rays</p>
-                        <div class="row" title="The three walking policies: 39.1, 37.7, 37.3"><span class="name">Original ABS</span><span class="track"><i class="bar" style="width:84.5%"></i></span><span class="value">38.0</span></div>
-                        <div class="row" title="The three walking policies: 33.1, 29.8, 30.2"><span class="name">Retrained, no memory</span><span class="track"><i class="bar" style="width:69.0%"></i></span><span class="value">31.0</span></div>
-                        <div class="row" title="The three walking policies: 23.6, 23.3, 25.6"><span class="name">Kalman tracker</span><span class="track"><i class="bar" style="width:53.7%"></i></span><span class="value">24.2</span></div>
-                        <div class="row" title="The three walking policies: 23.9, 23.0, 20.8"><span class="name">Network with memory</span><span class="track"><i class="bar" style="width:50.1%"></i></span><span class="value">22.5</span></div>
-                        <div class="row mine" title="The three walking policies: 20.2, 20.3, 21.4"><span class="name">My speed estimate</span><span class="track"><i class="bar" style="width:45.9%"></i></span><span class="value">20.6</span></div>
-                        <div class="row" title="The three walking policies: 16.6, 17.7, 17.3"><span class="name">Told the true speeds</span><span class="track"><i class="bar" style="width:38.2%"></i></span><span class="value">17.2</span></div>
+                        <p class="title">Perfect sensors</p>
+                        <div class="row"><span class="name">Original ABS</span><span class="track"><i class="bar" style="width:84.5%"></i></span><span class="value">38.0</span></div>
+                        <div class="row"><span class="name">Retrained</span><span class="track"><i class="bar" style="width:69.0%"></i></span><span class="value">31.0</span></div>
+                        <div class="row"><span class="name">Memory network</span><span class="track"><i class="bar" style="width:50.1%"></i></span><span class="value">22.5</span></div>
+                        <div class="row mine"><span class="name">Latest version</span><span class="track"><i class="bar" style="width:45.9%"></i></span><span class="value">20.6</span></div>
+                        <div class="row"><span class="name">Told the true speeds</span><span class="track"><i class="bar" style="width:38.2%"></i></span><span class="value">17.2</span></div>
                     </div>
                     <div>
-                        <p class="title">Rays 13% off and 60 ms late</p>
-                        <div class="row" title="The three walking policies: 43.8, 43.2, 43.9"><span class="name">Original ABS</span><span class="track"><i class="bar" style="width:97.0%"></i></span><span class="value">43.7</span></div>
-                        <div class="row" title="The three walking policies: 35.7, 33.7, 31.9"><span class="name">Retrained, no memory</span><span class="track"><i class="bar" style="width:75.1%"></i></span><span class="value">33.8</span></div>
-                        <div class="row" title="The three walking policies: 37.8, 35.8, 35.7"><span class="name">Kalman tracker</span><span class="track"><i class="bar" style="width:81.0%"></i></span><span class="value">36.4</span></div>
-                        <div class="row" title="The three walking policies: 30.5, 27.2, 27.5"><span class="name">Network with memory</span><span class="track"><i class="bar" style="width:63.1%"></i></span><span class="value">28.4</span></div>
-                        <div class="row mine" title="The three walking policies: 28.6, 28.3, 28.2"><span class="name">My speed estimate</span><span class="track"><i class="bar" style="width:63.0%"></i></span><span class="value">28.4</span></div>
-                        <div class="row" title="The three walking policies: 17.9, 19.8, 18.3"><span class="name">Told the true speeds</span><span class="track"><i class="bar" style="width:41.4%"></i></span><span class="value">18.6</span></div>
+                        <p class="title">Imperfect sensors</p>
+                        <div class="row"><span class="name">Original ABS</span><span class="track"><i class="bar" style="width:97.0%"></i></span><span class="value">43.7</span></div>
+                        <div class="row"><span class="name">Retrained</span><span class="track"><i class="bar" style="width:75.1%"></i></span><span class="value">33.8</span></div>
+                        <div class="row"><span class="name">Memory network</span><span class="track"><i class="bar" style="width:63.1%"></i></span><span class="value">28.4</span></div>
+                        <div class="row mine"><span class="name">Latest version</span><span class="track"><i class="bar" style="width:63.0%"></i></span><span class="value">28.4</span></div>
+                        <div class="row"><span class="name">Told the true speeds</span><span class="track"><i class="bar" style="width:41.4%"></i></span><span class="value">18.6</span></div>
                     </div>
                 </div>
                 <figcaption>
-                    <b>Figure 2.</b> Crashes among walking obstacles, % of runs, average of three walking policies. For a fair
-                    comparison, each system is set so that it arrives as often as original ABS.
+                    <b>Figure 1.</b> Crashes when a quarter of the obstacles walk, in % of runs. "Retrained" has only learned
+                    among walking obstacles and gets no speeds. "Memory network" is explained below. The last one is told the
+                    true speeds and shows what would be possible. How early a switch reacts can be adjusted. Every version is
+                    compared at the point where it reaches the goal as often as the original, which I estimated from the
+                    settings I tested. Imperfect means that distances are typically 13% off and arrive 60 ms late.
                 </figcaption>
             </figure>
 
             <p>
-                With exact rays, crashes fall from 38.0% to 20.6%. Of these 17.4 points, 7.0 come from training among walking
-                obstacles at all, and 10.4 from the estimate. In normal use the system runs at one fixed setting, and there it is
-                better on both counts, also when nothing moves:
+                In real use the switch would stay at one fixed setting. At the one where the robot reaches the goal most often,
+                crashes drop less, to 27.1% with perfect sensors and 36.6% with imperfect ones. When nothing moves, it crashes
+                in 2% of the runs with perfect sensors, and the original in 3.9%.
             </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 4. Original ABS and my latest version. Arrives / crashes, % of runs. The latest version is set to warn in 2% of the steps of runs without a crash. For the last row it was trained with such rays.</caption>
-                    <thead>
-                        <tr><th>Obstacles</th><th class="num">Original ABS</th><th class="num">Latest version</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>All stand still</td><td class="num">76.1 / 3.9</td><td class="num hl">86.7 / 2.0</td></tr>
-                        <tr><td>A quarter walks</td><td class="num">54.0 / 38.0</td><td class="num hl">65.8 / 27.1</td></tr>
-                        <tr><td>A quarter walks, wrong and late rays</td><td class="num">49.8 / 43.7</td><td class="num hl">58.0 / 36.6</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <h3>The test that decided it</h3>
 
             <p>
-                Better numbers are not yet a new method. Does the robot need an explicit estimate of the speeds, or can a network
-                with memory learn the danger directly? I wrote the target down first: with wrong and late rays, at least 3 points
-                fewer crashes than each rival on average, and fewer with every walking policy.
+                The method itself is not new. The memory network in the chart also uses the last moments, but it learned to copy
+                what the switch that is told the true speeds would say. Training a network with information that only the
+                simulator has, so that it can later do without it, is known from
+                <a href="https://arxiv.org/abs/2107.04034" target="_blank" rel="noopener">RMA</a> and other papers, and
+                <a href="https://arxiv.org/abs/2501.04276" target="_blank" rel="noopener">BAS</a> has compared copying and
+                estimating on ABS, for other unknowns such as extra weight. Before testing I had decided that my version should
+                have at least 3 percentage points fewer crashes than this one with imperfect sensors. Both ended up at 28.4%.
             </p>
 
-            <ul>
-                <li><strong>Against a tuned Kalman tracker:</strong> 8.1 points better. That says little, because with such rays the tracker does worse than a network without memory.</li>
-                <li><strong>Against a network with memory that learned to imitate the one with true speeds:</strong> 28.4% each. <strong>Target missed.</strong></li>
-            </ul>
+            <p>
+                What I can show is how badly ABS does among walking obstacles, and that a robot can make up for a good part of
+                it with the distances it already measures. With imperfect sensors it still crashes about 10 points more often
+                than a robot that knows the true speeds. And with the original, 15.9 of the 38 points are hits from outside the
+                robot's field of view.
+            </p>
 
-            <aside class="verdict" aria-label="Where the new approach stands">
-                <h3>Where it stands</h3>
-                <p>
-                    <strong>What holds.</strong> The safety switch of ABS is blind to motion, and what it lacks is an early warning.
-                    Part of it is hidden in the rays of the last moments. Between a network without memory and one that is told
-                    the true speeds, my estimate closes 75% of the gap, but only 36% when the rays are wrong and late.
-                </p>
-                <p>
-                    <strong>What I do not claim.</strong> A new method. Training a network with memory on information that only the
-                    simulator has is an established recipe, from <a href="https://arxiv.org/abs/2107.04034" target="_blank" rel="noopener">RMA</a>
-                    to <a href="https://arxiv.org/abs/2501.04276" target="_blank" rel="noopener">BAS</a>, which uses it for the ABS
-                    safety network. It did as well as my estimate, so I stopped here.
-                </p>
-                <p>
-                    <strong>What is open.</strong> With wrong and late rays, both are still about 10 points behind a network that is
-                    told the true speeds. And of the original's 38.0 points, 15.9 are hits from outside the 90 degrees that the rays
-                    cover.
-                </p>
-            </aside>
-
-            <h2 id="limitations">Limitations</h2>
-
-            <ul>
-                <li>Simulation only. Nothing here was tested on a real robot.</li>
-                <li>One robot model. The walking obstacles have one speed, go straight and never react.</li>
-                <li>Two walking policies in the first approach and three in the new one, with one training run for each safety network.</li>
-                <li>The maps of the new approach are the ones I used while developing it.</li>
-                <li>I have not combined the map for stuck robots with the estimated speeds.</li>
-            </ul>
+            <p>
+                All of this is simulation, with one robot model and obstacles that walk straight at one speed. I have not tried
+                it on a real robot. The complete tables and every test are on
+                <a href="https://github.com/1sznkaveesh/ABS" target="_blank" rel="noopener">GitHub</a>.
+            </p>
 
         </div>
 
         <div class="article-end">
             <a class="btn btn-primary" href="https://github.com/1sznkaveesh/ABS" target="_blank" rel="noopener">Code on GitHub</a>
-            <a class="btn" href="https://github.com/1sznkaveesh/ABS/tree/research-final" target="_blank" rel="noopener">Code of the first approach</a>
+            <a class="btn" href="https://github.com/1sznkaveesh/ABS/tree/research-final" target="_blank" rel="noopener">First attempt</a>
             <a class="btn" href="https://agile-but-safe.github.io" target="_blank" rel="noopener">Original ABS project</a>
         </div>
     </main>
