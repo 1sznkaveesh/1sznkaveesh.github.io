@@ -96,40 +96,18 @@
                         <img src="assets/img/abs-robot.jpg" alt="" loading="lazy">
                     </a>
                     <div>
-                        <h3 class="entry-title"><a href="projects/abs.html">What happens to a fast robot when the obstacles start walking?</a></h3>
+                        <h3 class="entry-title"><a href="projects/abs.html">How far can a fast robot trust its safety switch?</a></h3>
                         <p class="entry-basis">Reproducing and extending <em>Agile But Safe</em> (He et al., RSS 2024) · Isaac Gym, Unitree Go1</p>
                         <p class="entry-desc">
-                            ABS lets a robot sprint through obstacles that stand still. I reproduced it (76.7% arrivals, 4.5%
-                            collisions), then let a quarter of the obstacles walk: collisions rose from 3.9% to 38.0%.
-                            Estimating their speeds from past distance rays cut that to 20.6%. With wrong and late rays a
-                            network with memory that imitates true speeds did just as well, so I do not claim a new method.
+                            ABS lets a robot sprint between obstacles while a small network decides when to back off. My first
+                            idea, to keep training that network as the robot runs, made normal runs less safe. A full
+                            reproduction then showed what it is missing: motion. Among walking obstacles crashes rise from
+                            3.9% to 38.0%. Retraining with speeds estimated from past distance rays brings them down to 20.6%,
+                            but a network with memory does about as well.
                         </p>
                         <div class="entry-links">
                             <a class="more" href="projects/abs.html">Read the write-up &rarr;</a>
                             <a href="https://github.com/1sznkaveesh/ABS" target="_blank" rel="noopener">Code</a>
-                            <a href="https://arxiv.org/abs/2401.17583" target="_blank" rel="noopener">Original paper</a>
-                        </div>
-                    </div>
-                </article>
-
-                <article class="entry">
-                    <a class="entry-thumb contain" href="projects/abs-online-adaptation.html" tabindex="-1" aria-hidden="true">
-                        <img src="assets/img/abs-stratification.png" alt="" loading="lazy">
-                    </a>
-                    <div>
-                        <h3 class="entry-title"><a href="projects/abs-online-adaptation.html">Can a robot's safety switch learn on the job?</a></h3>
-                        <p class="entry-basis">Building on <em>Agile But Safe</em> (He et al., RSS 2024) · Isaac Gym, Unitree Go1</p>
-                        <p class="entry-desc">
-                            ABS keeps a fast-running legged robot safe with a small learned "safety value" that decides
-                            when to hand control to a cautious recovery policy. It breaks when goals are farther away than
-                            anything it saw in training, so I tried retraining it online. That fixed the far-goal case
-                            (false-safe 0.97% &rarr; 0.01%) but made everyday safety about 7&times; worse. None of the three
-                            fixes I tried got around it, and the everyday penalty showed up again on a second,
-                            independently trained policy.
-                        </p>
-                        <div class="entry-links">
-                            <a class="more" href="projects/abs-online-adaptation.html">Read the write-up &rarr;</a>
-                            <a href="https://github.com/1sznkaveesh/ABS/tree/research-final" target="_blank" rel="noopener">Code</a>
                             <a href="https://arxiv.org/abs/2401.17583" target="_blank" rel="noopener">Original paper</a>
                         </div>
                     </div>
