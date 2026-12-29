@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>What Is DreamWaQ's Imagination Imagining? | Kaveesh Chaudhari</title>
-    <meta name="description" content="An end-to-end reproduction of DreamWaQ that audits what its beta-VAE context encoder learns, and tests a pre-registered AdaBoot-off ablation for the estimated-velocity deployment gap.">
+    <meta name="description" content="A reproduction of DreamWaQ that finds its latent empty, traces this to how the losses are scaled, and measures what a matched scaling changes: a 21% better velocity estimate, but no measurable change in falls.">
     <meta name="author" content="Kaveesh Chaudhari">
     <meta property="og:title" content="What Does DreamWaQ's Context Encoder Learn?">
     <meta property="og:type" content="article">
@@ -35,11 +35,12 @@
         <h1>What is DreamWaQ's &ldquo;imagination&rdquo; actually imagining?</h1>
         <p class="lede">
             I reproduced DreamWaQ end to end and went looking for the terrain information its &beta;-VAE encoder
-            is supposed to learn. Then I tested a fix for its deployment gap, which didn't hold up.
+            is supposed to learn. The latent was empty. I found out why, filled it, and measured whether that helps
+            the robot.
         </p>
 
         <div class="article-meta">
-            <span class="status">Completed · intervention rejected</span>
+            <span class="status">Completed study</span>
             <span>Isaac Gym · PyTorch · Unitree Go2 (simulation)</span>
             <a href="https://github.com/1sznkaveesh/DreamWaQ" target="_blank" rel="noopener">Code</a>
             <a href="https://arxiv.org/abs/2301.10602" target="_blank" rel="noopener">Original paper</a>
@@ -48,10 +49,12 @@
         <aside class="summary" aria-label="Summary">
             <h2>In short</h2>
             <ul>
-                <li>The reproduction trains well, but the encoder's posterior collapses: <strong>0 of 16</strong> latent dimensions are active, and mutual information with terrain type is about <strong>0.5%</strong> of the terrain entropy.</li>
-                <li>Probes, interventions and cross-terrain shuffles find no terrain-specific signal in the latent. The posterior mean encodes locomotion telemetry (contacts, velocity, command) instead.</li>
-                <li>The deployed policy falls more often with estimated velocity than with true velocity (<strong>3.62% vs. 1.20%</strong>). A pre-registered AdaBoot-off ablation failed both thresholds and was rejected.</li>
-                <li>None of this makes the robot walk better. What it offers is a carefully checked negative result for this implementation and checkpoint.</li>
+                <li>The reproduction trains well, but in this implementation the encoder's posterior collapses: <strong>0 of 16</strong> latent dimensions are active, and mutual information with terrain type is about <strong>0.5%</strong> of the terrain entropy.</li>
+                <li>Probes, interventions and cross-terrain shuffles find no reliable terrain signal in the latent at the checkpoint I studied. The posterior mean does carry some locomotion telemetry (contacts, velocity, command), but it is too small for the policy to respond to.</li>
+                <li>The cause is how this code scales its losses. With matched scaling, <strong>2 to 3</strong> dimensions become active in all eight training runs.</li>
+                <li>That makes the velocity estimate <strong>21%</strong> more accurate, but does not measurably change the falls: <strong>&minus;0.4 points</strong> over five pairs of training runs (95% interval &minus;5.2 to +4.4). The active latent still says little about the terrain.</li>
+                <li>The deployed policy falls more often with estimated velocity than with true velocity (<strong>3.62% vs. 1.20%</strong>). Training without AdaBoot failed both thresholds I had set and was rejected.</li>
+                <li>All of this is about one public implementation. The paper does not state its own scaling.</li>
             </ul>
         </aside>
 
@@ -63,9 +66,9 @@
                 <a href="https://arxiv.org/abs/2301.10602" target="_blank" rel="noopener"><em>DreamWaQ</em></a>
                 (Nahrendra et al., ICRA 2023) replaces the explicitly supervised adaptation module of RMA (Rapid Motor
                 Adaptation, RSS 2021) with a &beta;-VAE context encoder (CENet). Given the last five steps of the robot's
-                own proprioceptive history (joint positions, velocities, contacts, commands), the encoder produces 16
-                Gaussian latents. The decoder predicts the next body-frame velocity and height samples, and, as in RMA,
-                the actor is conditioned on the latent.
+                own proprioceptive history (body rotation rate, gravity direction, command, joint positions and velocities, previous
+                action), the encoder produces 16 Gaussian latents and an estimate of body velocity. The decoder predicts the next
+                45-value observation. The actor receives the current observation, the velocity estimate and the latent.
             </p>
 
             <p>
@@ -79,26 +82,30 @@
 
             <ul>
                 <li>Reproduced the full system (Isaac Gym, Unitree Go2) on the community implementation <code>curieuxjy/go2_dreamwaq</code>.</li>
-                <li>Added a deterministic CENet variant (flat 16-wide encoder head, KL term forced to zero), faithful and &beta;-zero stochastic tasks, and two curriculum-speed tasks for controlled experiments.</li>
+                <li>Added a deterministic CENet variant (flat 16-wide encoder head, KL term forced to zero), a stochastic baseline task and a &beta;-zero task, and two curriculum-speed tasks for controlled experiments.</li>
                 <li>Audited the implementation against the paper, line by line.</li>
                 <li>Ran a posterior-collapse audit, latent interventions on a frozen actor, a causal analysis of CENet's training dynamics, and a full probing study.</li>
-                <li>Ran controlled stability experiments across three curriculum conditions and five seeds.</li>
+                <li>Ran controlled stability experiments across three curriculum conditions, with five repeat runs each.</li>
                 <li>Measured the estimated-velocity deployment gap, then implemented and evaluated an AdaBoot-off training ablation against pre-registered closed-loop fall-rate criteria.</li>
             </ul>
 
             <p>
                 The repository contains the code, committed metrics, figures and documentation. Large checkpoints and raw
-                evaluation data are preserved externally and indexed by SHA-256. The single source of truth for every
-                number below is <code>docs/DREAMWAQ_FACTS.md</code>.
+                evaluation data are not in it. Everything up to the scaling test comes from the first study, on the branch
+                <a href="https://github.com/1sznkaveesh/DreamWaQ/tree/first-study" target="_blank" rel="noopener"><code>first-study</code></a>.
             </p>
 
             <h2 id="reproduction">The reproduction</h2>
 
-            <p>A faithful stochastic run trained cleanly for 1,500 iterations:</p>
+            <p>
+                The stochastic baseline trained cleanly for 1,500 iterations. It follows the paper's method, with two differences to
+                keep in mind: it uses a Unitree Go2 instead of the paper's A1, and the paper does not state its &beta; or whether
+                its losses are summed or averaged, so those come from the community code.
+            </p>
 
             <div class="table-wrap">
                 <table>
-                    <caption>Table 1. Training markers at the start and end of the faithful stochastic run.</caption>
+                    <caption>Table 1. Training markers of the stochastic baseline run. Start is iteration 100 (about 300 for the KL) and end is iteration 1,500.</caption>
                     <thead>
                         <tr><th>Quantity</th><th class="num">Start</th><th class="num">End</th></tr>
                     </thead>
@@ -122,7 +129,7 @@
             <p>An audit of the iteration-500 checkpoint of the stochastic baseline (256,000 samples) found textbook posterior collapse:</p>
 
             <ul>
-                <li><strong>KL stays near zero.</strong> Mean 0.037 nats, median 0.024, and 18% of samples below 0.01.</li>
+                <li><strong>KL stays near zero.</strong> Summed over all 16 dimensions, the mean is 0.037 nats, the median 0.024, and 18% of samples below 0.01.</li>
                 <li><strong>No latent dimension is active.</strong> The per-dimension signal-over-noise criterion marks all 16 inactive.</li>
                 <li><strong>The posterior matches the prior.</strong> Mean &sigma; is 0.9996 (std 0.030), i.e. the standard-Gaussian prior.</li>
                 <li><strong>Mutual information with terrain is negligible.</strong> MI between the posterior mean and terrain type is 0.0148 nats against a terrain entropy of 2.996 nats, about 0.5%.</li>
@@ -141,21 +148,27 @@
                 <img src="../assets/img/dreamwaq-kl-per-dim.png" alt="Bar chart of mean KL divergence per latent dimension; all sixteen bars are below the 0.01 activity threshold." loading="lazy">
                 <figcaption>
                     <b>Figure 2.</b> Mean per-dimension KL divergence. All 16 dimensions stay below the 0.01-nat activity
-                    threshold (dashed), so none carries information.
+                    threshold (dashed).
                 </figcaption>
             </figure>
 
             <p>
-                This matters because the point of CENet is to produce terrain features implicitly through the latent. If
-                the latent carries no terrain information, the mechanism the paper describes cannot be operating in this
-                reproduction.
+                This matters because the point of CENet is to produce terrain features implicitly through the latent. At this
+                checkpoint the latent carries almost none, so I see no sign of that mechanism working in this implementation.
             </p>
 
-            <h2 id="recon-loss">Why reconstruction loss climbs 113%</h2>
+            <p>
+                <strong>A likely cause is loss scaling.</strong> The code averages the reconstruction error over 45 outputs but sums
+                the KL over 16 latent dimensions, and &beta; grows to 4 within about 140 iterations. Against a summed reconstruction
+                error, that is equivalent to &beta; = 180, which pushes hard towards an empty latent. I tested this by retraining,
+                see <a href="#scaling">below</a>.
+            </p>
+
+            <h2 id="recon-loss">Reconstruction loss climbs 113%</h2>
 
             <p>
-                The reconstruction loss grows by 113% (0.4716 &rarr; 1.0052) over 1,500 iterations, even as locomotion
-                improves. A causal analysis of the run's training scalars looked for what drives that rise.
+                The reconstruction loss grows by 113% (0.4716 &rarr; 1.0052) between iterations 100 and 1,500, even as locomotion
+                improves. I compared it with the run's other training scalars to see what rises with it.
             </p>
 
             <div class="table-wrap">
@@ -168,31 +181,28 @@
                         <tr><td>Correlation with terrain level</td><td class="num hl">r = 0.949</td></tr>
                         <tr><td>Correlation with reward</td><td class="num">r = 0.255</td></tr>
                         <tr><td>Correlation with velocity loss</td><td class="num">r = &minus;0.327</td></tr>
-                        <tr><td>Weight updates of <code>decoder.0</code> and <code>decoder.6</code> after iteration 200</td><td class="num">exactly 0</td></tr>
-                        <tr><td>Gradient attenuation through the 4-layer decoder</td><td class="num">&asymp; 1/625</td></tr>
                     </tbody>
                 </table>
             </div>
 
             <p>
-                The interpretation that survives scrutiny: the outer decoder layers stop updating early (around iteration
-                200), while the curriculum keeps pushing the robot onto harder terrain. As terrain gets harder and the
-                decoder no longer adapts, reconstruction loss rises in lockstep with terrain level. Its correlation with
-                terrain (r = 0.949) is far stronger than with reward or velocity loss.
+                Reconstruction loss rises in step with terrain level (r = 0.949), far more closely than with reward or velocity loss.
+                The simplest reading is that the next observation is harder to predict on harder terrain.
             </p>
 
             <figure>
-                <img src="../assets/img/dreamwaq-full-timeline.png" alt="Stacked time series over 1,500 iterations of reward, terrain level and CENet reconstruction loss." loading="lazy">
+                <img src="../assets/img/dreamwaq-full-timeline.png" alt="Stacked training curves for a stochastic and a deterministic run: reward, terrain level, episode length, reconstruction loss, velocity loss and AdaBoot probability." loading="lazy">
                 <figcaption>
-                    <b>Figure 3.</b> Reward, terrain level and CENet reconstruction loss over the 1,500-iteration stochastic
-                    run. Source: <code>forensic_report.py</code> on the run's TensorBoard scalars.
+                    <b>Figure 3.</b> Training timelines of the stochastic baseline (blue) and the deterministic variant (orange). Both were
+                    restarted from a checkpoint at iteration 500, which causes the jump there. A spike at the very start sets the
+                    scale of the reconstruction-loss panel, so its later rise is not visible here. Source:
+                    <code>forensic_report.py</code>.
                 </figcaption>
             </figure>
 
             <p>
-                <strong>Caveat:</strong> this is descriptive correlation, not a proven mechanism. I could not cleanly
-                separate the timing of the freeze from the growth in difficulty, so I present it as the most consistent
-                explanation, not an established result.
+                <strong>Caveat:</strong> this is one run, and terrain level and reconstruction loss both rise over training, so the
+                correlation does not prove a cause.
             </p>
 
             <h2 id="interventions">Latent interventions on the frozen actor</h2>
@@ -212,7 +222,7 @@
                     <tbody>
                         <tr><td>Clamp <i>z</i> to zero</td><td class="num">0.0679</td></tr>
                         <tr><td>Feed &mu; instead of sampled <i>z</i></td><td class="num">0.0678</td></tr>
-                        <tr><td>Remove CENet entirely (zero context)</td><td class="num">0.1964</td></tr>
+                        <tr><td>Zero both <i>z</i> and the velocity estimate</td><td class="num">0.1964</td></tr>
                         <tr><td>Swap <i>z</i> between same-terrain pairs</td><td class="num">0.0926</td></tr>
                         <tr><td>Shuffle <i>z</i> across terrains</td><td class="num">0.0943</td></tr>
                         <tr><td>Action Jacobian w.r.t. <i>z</i></td><td class="num">0.013</td></tr>
@@ -222,15 +232,10 @@
 
             <p>Three readings:</p>
             <ol>
-                <li><strong>Sampling does not matter.</strong> Clamping <i>z</i> to zero (0.0679 rad) and replacing it with &mu; (0.0678 rad) are almost identical, as expected once the posterior has collapsed.</li>
-                <li><strong>The <i>z</i> channel has a real but small effect.</strong> 0.068 rad against a mean action magnitude of 1.77 rad is about 3.8%, and its Jacobian term is by far the smallest of the three inputs (observations 0.113, velocity 0.079, <i>z</i> 0.013).</li>
-                <li><strong>No terrain-specific signal.</strong> Shuffling <i>z</i> across terrains changes actions no more than swapping it within a terrain (0.0943 vs. 0.0926).</li>
+                <li><strong>To the actor, &mu; is the same as zero.</strong> Clamping <i>z</i> to zero (0.0679 rad) and replacing it with &mu; (0.0678 rad) are almost identical, as expected once the posterior has collapsed.</li>
+                <li><strong>The <i>z</i> channel has a small effect, and it is mostly noise.</strong> 0.068 rad against a mean action magnitude of 1.77 rad is about 3.8%, and its Jacobian term is by far the smallest of the three inputs (observations 0.113, velocity 0.079, <i>z</i> 0.013). Since &mu; is close to zero, what the actor responds to is the random sample.</li>
+                <li><strong>No clear terrain-specific signal.</strong> Swapping <i>z</i> across terrains changes actions barely more than shuffling it within a terrain (0.0943 vs. 0.0926).</li>
             </ol>
-
-            <p>
-                A parallel in-simulation comparison (<code>eval_mu_vs_z.py</code>) confirmed this: there was no measurable
-                difference in tracking error or fall rate between the <i>z</i>-conditioned and &mu;-conditioned policies.
-            </p>
 
             <h2 id="probing">What &mu; and &sigma; encode</h2>
 
@@ -242,49 +247,48 @@
 
             <div class="table-wrap">
                 <table>
-                    <caption>Table 4. Probe scores from the latent mean &mu; against chance.</caption>
+                    <caption>Table 4. MLP probe scores: balanced accuracy for contact and terrain, R&sup2; for velocity and command. Unseen means tested on environments the probe never saw, so it is the column to trust. Chance is for that column.</caption>
                     <thead>
-                        <tr><th>Target</th><th class="num">From &mu;</th><th class="num">Chance</th></tr>
+                        <tr><th>Target</th><th class="num">In-domain</th><th class="num">Unseen</th><th class="num">Chance</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td>Foot contact (left hind)</td><td class="num">0.738</td><td class="num">0.50</td></tr>
-                        <tr><td>Estimated velocity <i>x</i></td><td class="num">0.686</td><td class="num">0.50</td></tr>
-                        <tr><td>Command <i>x</i></td><td class="num">0.628</td><td class="num">0.50</td></tr>
-                        <tr><td>Terrain type (in-domain)</td><td class="num">0.1101</td><td class="num">0.0498</td></tr>
-                        <tr><td>Terrain type (env-wise CV)</td><td class="num">0.0712</td><td class="num">0.0528</td></tr>
-                        <tr><td>Terrain type (from sampled <i>z</i>)</td><td class="num">at chance</td><td class="num">0.0651</td></tr>
+                        <tr><td>Foot contact (left hind), from &mu;</td><td class="num">0.738</td><td class="num">0.610</td><td class="num">0.505</td></tr>
+                        <tr><td>Estimated velocity <i>x</i>, from &mu;</td><td class="num">0.686</td><td class="num">0.474</td><td class="num">&minus;0.173</td></tr>
+                        <tr><td>Command <i>x</i>, from &mu;</td><td class="num">0.628</td><td class="num">0.526</td><td class="num">&minus;0.180</td></tr>
+                        <tr><td>Terrain type, from &mu;</td><td class="num">0.110</td><td class="num">0.071</td><td class="num">0.053</td></tr>
+                        <tr><td>Terrain type, from sampled <i>z</i></td><td class="num">0.051</td><td class="num">0.095</td><td class="num">0.065</td></tr>
                     </tbody>
                 </table>
             </div>
 
             <p>
-                The latent mean encodes locomotion telemetry (foot contact, estimated velocity, command) and almost no
-                terrain identity. The in-domain terrain probe reads 0.1101 against a chance level of 0.0498, and most of
-                that collapses under environment-wise cross-validation (0.0712 vs. 0.0528). The sampled <i>z</i> reads
-                terrain at chance.
+                The latent mean encodes some locomotion telemetry (foot contact, estimated velocity, command) and very little terrain
+                identity. In-domain, the MLP reads terrain at 0.110 and a random forest at 0.200, against a chance level of 0.050. Most
+                of that disappears on unseen environments (0.071 and 0.067, against 0.053). Those last scores are noisy: the
+                95% interval for <i>z</i> runs from 0 to 0.17, so a weak terrain signal cannot be ruled out.
             </p>
 
             <p>
-                Other measures agree. The sampled latent retains no information across any target, a temporal probe on
-                <i>z</i> sequences finds no more structure than single frames (segment R&sup2; = 0.0142), and <i>z</i> is at
-                chance even around rare collision events. Notably, the latent &sigma;, which is private to CENet and
-                invisible to the policy, encodes <em>more</em> than &mu;: estimated velocity at 0.6272, command at 0.5726 and
-                action norm at 0.4993, while terrain type stays at chance (0.0407). The information that survives lives in
-                the part of the latent the policy cannot see.
+                Other measures agree. In-domain, the sampled latent is at chance on every target, a temporal probe on <i>z</i> sequences
+                does not recover terrain either (score 0.0142, below chance), and <i>z</i> is at chance around rare collision events. The
+                latent &sigma;, which the policy never receives, encodes the same kind of telemetry slightly less well than &mu;:
+                estimated velocity at 0.627, command at 0.573 and action norm at 0.499, with terrain type at chance (0.041).
             </p>
 
             <p>
-                Sensitivity analysis adds the last piece. Replacing &mu; with zeros moves the policy output by a KL of
-                2.7&times;10<sup>&minus;5</sup>; perturbing <i>z</i> by 0.1&sigma; moves it by 9.3&times;10<sup>&minus;3</sup>;
-                replacing <i>z</i> with standard-normal noise moves it by 1.85&times;10<sup>&minus;2</sup>. With an effective
-                signal-to-noise ratio of about 0.003, the sampled channel is functionally a constant.
+                Sensitivity analysis adds the last piece. Changing one latent dimension at a time and averaging over the 16, fixing
+                &mu; at its average moves the policy output by a KL of 2.7&times;10<sup>&minus;5</sup>, zeroing <i>z</i> moves it by
+                9.3&times;10<sup>&minus;3</sup>, and redrawing the sampling noise moves it by 1.85&times;10<sup>&minus;2</sup>. The part
+                that depends on the robot's history (&mu;) has almost no effect; the random part has a small one. With a signal-to-noise
+                ratio of about 0.003, the sampled channel is close to pure noise.
             </p>
 
-            <h2 id="instability">A training collapse, and its limits</h2>
+            <h2 id="instability">Training collapses in long runs</h2>
 
             <p>
-                The deterministic variant (flat encoder head, no KL) produced one genuine training collapse across all
-                runs: a long run that fell apart near iteration 1,020, at a terrain level around 4.5.
+                The deterministic variant (flat encoder head, no KL) produced one training collapse in 16 recorded runs: a long run that
+                fell apart near iteration 1,020, at a terrain level around 4.5. It was not the only collapse in the project. Both
+                stochastic runs from the final phase also collapsed late, near iteration 3,389 (AdaBoot on) and 3,138 (AdaBoot off).
             </p>
 
             <figure>
@@ -296,23 +300,23 @@
             </figure>
 
             <p>
-                The controlled statistics put this in proportion. In 15 controlled 500-iteration runs (three curriculum
-                conditions &times; five seeds), none collapsed. The per-condition 95% confidence interval tops out at 52%,
-                and the pooled upper bound for these short runs is around 22%. An 80-iteration diagnostic window on a
+                Short runs did not show it. In 15 controlled 500-iteration runs of the deterministic variant (three
+                curriculum conditions &times; five repeats), none collapsed. The per-condition 95% confidence interval
+                tops out at 52%, and the pooled upper bound is around 22%. Every collapse I saw came after iteration
+                1,000, so runs this short cannot say how often long runs fail. An 80-iteration diagnostic window on a
                 healthy deterministic run stayed healthy throughout.
             </p>
 
             <p>
                 The curriculum-speed manipulation did have a real effect on terrain progress (slow &minus;1.28 levels,
-                original +1.11, fast +3.26; all pairwise differences significant at p = 0.008), but none on collapse. So
-                this is a rare, real event, observed once, with no causal story and no measured trigger. It is reported as
-                an outlier in <code>reports/failure.md</code> and the forensic report, not as a finding.
+                original +1.11, fast +3.26; all pairwise differences significant at p = 0.008), but none on collapse. I
+                have no causal story and no measured trigger for any of these collapses.
             </p>
 
             <h2 id="deployment">The deployment gap and the AdaBoot-off test</h2>
 
             <p>
-                The final question concerned the velocity input rather than the latent. At the frozen AdaBoot-on baseline
+                The next question concerned the velocity input rather than the latent. At the frozen AdaBoot-on baseline
                 (iteration 3,000, seed 101), the policy was evaluated in closed loop with the simulator's true velocity and
                 with CENet's estimated velocity. The deployment channel was worse: 3.62% falls vs. 1.20%, a difference of
                 +2.42 percentage points (95% cluster CI [+1.16, +3.73]).
@@ -332,7 +336,7 @@
             </div>
 
             <p>
-                The estimator itself was nearly unbiased on these closed-loop states, so the gap is on the actor's side.
+                The estimator itself was nearly unbiased on these closed-loop states, which points to the actor's side.
                 The training mixture is close to the clean channel (1.54% in the 50/50 condition), and pure estimated
                 velocity is effectively absent from training. The targeted intervention was therefore simple: disable
                 AdaBoot so the actor receives estimated velocity on every training step. The switch was opt-in, active on
@@ -370,50 +374,122 @@
 
             <p class="note">
                 Full record:
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/main/reports/DEPLOYMENT_ROBUSTNESS.md" target="_blank" rel="noopener">final report</a> ·
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/main/docs/DEPLOYMENT_ROBUSTNESS_REPRODUCTION.md" target="_blank" rel="noopener">reproduction protocol</a> ·
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/main/docs/DEPLOYMENT_ROBUSTNESS_IMPLEMENTATION.md" target="_blank" rel="noopener">implementation and diff</a> ·
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/main/docs/FINAL_ARCHIVE.md" target="_blank" rel="noopener">artifact archive</a>
+                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/first-study/reports/DEPLOYMENT_ROBUSTNESS.md" target="_blank" rel="noopener">final report</a> ·
+                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/first-study/docs/DEPLOYMENT_ROBUSTNESS_REPRODUCTION.md" target="_blank" rel="noopener">reproduction protocol</a> ·
+                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/first-study/docs/DEPLOYMENT_ROBUSTNESS_IMPLEMENTATION.md" target="_blank" rel="noopener">implementation and diff</a> ·
+                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/first-study/docs/FINAL_ARCHIVE.md" target="_blank" rel="noopener">artifact archive</a>
+            </p>
+
+            <h2 id="scaling">Filling the latent: does it help?</h2>
+
+            <p>
+                In December 2026 I trained the original and a corrected version in pairs, each pair with the same seed. The
+                corrected one divides the KL weight by 45, so that both loss terms are summed. Everything else is the same. Each
+                policy then walked 5,000 episodes, spread evenly over the terrain map (60% stairs, 20% slopes, 20% blocks). The
+                fall rates cannot be compared with those above, which come from other checkpoints and another test program.
+            </p>
+
+            <div class="table-wrap">
+                <table>
+                    <caption>Table 7. Five pairs of training runs (seeds 4 to 8, 1,500 iterations). The last column has the 95% interval of the paired difference.</caption>
+                    <thead>
+                        <tr><th>Quantity</th><th class="num">Original</th><th class="num">Corrected</th><th class="num">Difference</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Active latent dimensions, of 16</td><td class="num">0</td><td class="num">2 to 3</td><td class="num"></td></tr>
+                        <tr><td>Falls, % of episodes</td><td class="num">17.9</td><td class="num">17.5</td><td class="num hl">&minus;0.4 (&minus;5.2 to +4.4)</td></tr>
+                        <tr><td>Error of the velocity estimate, m/s</td><td class="num">0.177</td><td class="num">0.139</td><td class="num hl">&minus;0.038 (&minus;0.046 to &minus;0.030)</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <figure>
+                <img src="../assets/img/dreamwaq-pairs.png" alt="Two panels with one row for each of eight seeds. Left: falls of the original and the corrected version, in no consistent order. Right: error of the velocity estimate, lower for the corrected version in all five pairs measured." loading="lazy">
+                <figcaption>
+                    <b>Figure 5.</b> All pairs of training runs. The falls go either way. The velocity estimate improves in all five pairs in which it was measured.
+                </figcaption>
+            </figure>
+
+            <ul>
+                <li><strong>The scaling was the cause.</strong> The latent was empty in all eight original runs and active in all eight corrected ones.</li>
+                <li><strong>No measurable change in falls.</strong> Three earlier pairs had even shown more falls (+5.3, +0.8 and +4.0 points). I ran the five new pairs to check that, and it did not repeat. Training seeds of the same version differ by up to 13 points, so three pairs were too few to say anything.</li>
+                <li><strong>The velocity estimate improves in all five new pairs,</strong> by 21% on average.</li>
+                <li><strong>The active latent still says little about the terrain.</strong> In the policies of seeds 1 to 3, on the harder half of the levels, a small network that has to name the kind of terrain (five kinds, chance 0.20) scores 0.71 to 0.73 from the true ground heights, 0.23 to 0.25 from the latent's mean, and 0.20 from the sampled latent that the policy sees. The correction does not change this.</li>
+            </ul>
+
+            <p>
+                On the way I found two faults that affect my earlier runs. The training script ignored the seed option, so all of
+                them started from the same seed. And the observation history started with zeros instead of a real reading, which gave
+                an enormous loss in the first update and crashed one run. Both are fixed on the
+                <a href="https://github.com/1sznkaveesh/DreamWaQ" target="_blank" rel="noopener">main branch</a>.
+            </p>
+
+            <p>
+                I am not the first to notice the empty latent: a newer version of the
+                <a href="https://github.com/curieuxjy/go2_dreamwaq" target="_blank" rel="noopener">code I built on</a> describes it, and
+                <a href="https://github.com/Ajaybalaji09/dreamwaq-go2" target="_blank" rel="noopener">another project</a> trains with a much
+                smaller &beta; and notes, from one seed, a better velocity estimate. What I add is the measurement in pairs of
+                runs, and that the falls do not measurably change.
             </p>
 
             <h2 id="conclusions">Conclusions</h2>
 
             <ul>
-                <li><strong>The sampling path is nearly invisible.</strong> The posterior collapses in this configuration, <i>z</i> carries about 0.5% of terrain entropy, and interventions on <i>z</i> move actions by about 3.8%. This did not justify a latent-side intervention.</li>
-                <li><strong>&mu;, not <i>z</i>, steers the policy.</strong> The actor's reliance on &mu; equals its reliance on <i>z</i>, and &mu; encodes locomotion telemetry, not terrain identity.</li>
-                <li><strong>Terrain imagination, as described in the paper, does not operate in this reproduction.</strong> No probe, intervention or shuffle finds a terrain-specific signal in the latent. The policy effectively walks blind, which is consistent with how well a blind actor performs.</li>
-                <li><strong>Reconstruction loss climbs because terrain difficulty does.</strong> The outer decoder layers freeze early while the curriculum advances (r = 0.949).</li>
-                <li><strong>The deterministic training collapse is real but unexplained.</strong> It occurred once in sixteen runs and never under controlled conditions.</li>
+                <li><strong>The sampling path is nearly invisible.</strong> The posterior collapses in this configuration, <i>z</i> carries about 0.5% of terrain entropy, and interventions on <i>z</i> move actions by about 3.8%.</li>
+                <li><strong>Neither part of the latent steers the policy usefully.</strong> &mu; encodes some locomotion telemetry but is too small to move the actor, and <i>z</i> moves it slightly, with noise.</li>
+                <li><strong>I found no evidence of terrain imagination in this implementation.</strong> The latent is empty because of how the losses are scaled. Matched scaling fills it and improves the velocity estimate, but not with terrain, and the falls do not measurably change.</li>
+                <li><strong>Reconstruction loss climbs together with terrain difficulty</strong> (r = 0.949). That is a correlation from one run.</li>
+                <li><strong>Long runs can collapse, and I cannot explain why.</strong> It happened once in the deterministic variant and in both long stochastic runs, always after iteration 1,000.</li>
                 <li><strong>The deployment gap is behavioral.</strong> The frozen baseline falls in 3.62% of episodes with estimated velocity vs. 1.20% with true velocity.</li>
-                <li><strong>Removing AdaBoot did not close the gap.</strong> It reached 4.41% (estimated) and 5.62% (true), failed both thresholds and trained less stably. The investigation is closed.</li>
+                <li><strong>Removing AdaBoot did not reduce the falls.</strong> It reached 4.41% (estimated) and 5.62% (true), failed both thresholds and trained less stably. The investigation is closed.</li>
             </ul>
 
             <p>
-                The most useful result is the negative one. DreamWaQ's blind actor reproduces and performs well, which is
-                consistent with recent work questioning how much of the benefit comes from the imagination mechanism
-                rather than architecture and training choices. If the latent carried terrain features in this
-                implementation, the interventions and probes should have found them. They did not. The deployment test
-                similarly found that a plausible train/deploy matching fix did not improve the deployment channel.
+                The most useful result is the negative one. The actor learns to walk across the training terrains even though its latent
+                carries almost no terrain information. A strong terrain signal should have shown up in the probes and interventions, and
+                it did not. Both repairs that looked plausible, matched loss scaling and training without AdaBoot, failed to reduce the
+                falls.
+            </p>
+
+            <p>
+                <strong>Where I stopped.</strong> The scaling explains why the latent was empty. What would make it describe the terrain
+                is still open: even a second of past observations tells the small network little about it (0.28 to 0.30).
             </p>
 
             <h2 id="limitations">Limitations</h2>
 
             <ul>
-                <li>All probe and intervention results come from a single checkpoint (iteration 500, seed 1) of a single run. Environment-wise cross-validation guards against temporal leakage, but the probes were not replicated across seeds.</li>
+                <li>All probe and intervention results of the first study come from a single checkpoint (iteration 500, seed 1) of a single run. Environment-wise cross-validation guards against temporal leakage, but the probes were not replicated across seeds.</li>
                 <li>The stochastic-vs-deterministic comparison is not a pure sampling ablation, because the encoder head shape also differs.</li>
                 <li>One simulator, one embodiment (Unitree Go2), one reward design, and no real robot.</li>
-                <li>The causal analysis is correlational. The decoder freeze is measured; the mechanism is my interpretation.</li>
+                <li>The reconstruction-loss analysis is correlational and uses one run.</li>
+                <li>The paper does not state &beta; or how its losses are reduced, so I cannot say whether its own latent collapses too. The factor of 45 compares with a summed squared error; against the usual Gaussian likelihood it is 22.5. I have not measured the paper's robustness results (push recovery and survival rate) on my policies.</li>
                 <li>This does not overturn DreamWaQ. It characterizes this community implementation and checkpoint; where the paper's setup differs, those differences are exactly where the mechanism could live.</li>
-                <li>The deployment-robustness result uses one training seed. The <code>_s2</code> blocks are a second evaluation seed on the same checkpoint, not a second trained model, so seed-to-seed variance is unmeasured.</li>
+                <li>The deployment-robustness result uses one training seed. The <code>_s2</code> blocks are a second evaluation seed on the same checkpoint, not a second trained model, so seed-to-seed variance is unmeasured there. In the later pairs, seeds of the same version differ by up to 13 points.</li>
                 <li>The baseline and intervention used different source revisions, and the source-matched iteration-2,000 control was not run because the intervention failed independently. Attribution to AdaBoot alone is therefore limited.</li>
                 <li>The final evaluator disables noise and domain randomization and does not test pushes. No real-robot or push-robustness claim is made.</li>
+            </ul>
+
+            <h2 id="corrections">Corrections</h2>
+
+            <p>I rechecked this page against the code and saved data in December 2026 and corrected these points:</p>
+
+            <ul>
+                <li>An earlier version said the first and last decoder layers froze because gradients vanished. Vanishing gradients cannot freeze the last layer while the layers before it keep learning, and in a separate run with saved diagnostics both layers kept updating. I have withdrawn the claim.</li>
+                <li>It said &mu; steers the policy and that &sigma; encodes more than &mu;. The data show neither.</li>
+                <li>It described the sensitivity tests, the decoder's output and the encoder's inputs incorrectly, and gave 0.50 as the chance level for two R&sup2; scores, where chance is about zero.</li>
+                <li>The caption of Figure 3 described one run, but the figure shows two.</li>
+                <li>It called the 15 controlled runs five seeds per condition. The training script ignored the seed option, so they are five repeats of the same seed and say less about seed-to-seed variation.</li>
+                <li>It said tracking error and fall rate did not differ between the <i>z</i> and &mu; policies in simulation. That script counted every finished episode as a fall, and its results were not saved, so I removed the claim.</li>
+                <li>It reported a single training collapse and left out the two late collapses in the final-phase runs.</li>
+                <li>It said terrain imagination &ldquo;does not operate&rdquo;. One checkpoint of one implementation does not support a claim that strong.</li>
             </ul>
 
         </div>
 
         <div class="article-end">
             <a class="btn btn-primary" href="https://github.com/1sznkaveesh/DreamWaQ" target="_blank" rel="noopener">Code on GitHub</a>
-            <a class="btn" href="https://github.com/1sznkaveesh/DreamWaQ/blob/main/reports/DEPLOYMENT_ROBUSTNESS.md" target="_blank" rel="noopener">Final report</a>
+            <a class="btn" href="https://github.com/1sznkaveesh/DreamWaQ/tree/first-study" target="_blank" rel="noopener">First study</a>
             <a class="btn" href="https://arxiv.org/abs/2301.10602" target="_blank" rel="noopener">Original DreamWaQ paper</a>
         </div>
     </main>

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>When the Obstacles Start Walking | Kaveesh Chaudhari</title>
+    <meta name="description" content="Agile But Safe reproduced in simulation. When a quarter of the obstacles walks, collisions rise from 3.9% to 38.0%. Estimating obstacle speeds from past distance rays cuts them to 20.6%, but with sensor errors a network with memory that imitates true speeds does as well.">
+    <meta name="author" content="Kaveesh Chaudhari">
+    <meta property="og:title" content="When the obstacles start walking: Agile But Safe with moving obstacles">
+    <meta property="og:type" content="article">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232c6a58'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' font-weight='600' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="site-name">Kaveesh Chaudhari</a>
+            <nav class="site-nav" aria-label="Primary">
+                <a href="../index.html#research">Research</a>
+                <a href="../index.html#projects">Projects</a>
+                <a href="https://drive.google.com/file/d/1AUieMIezUhRojSnfZZ9DG1ku7m9eyF67/view?usp=sharing" target="_blank" rel="noopener">CV</a>
+                <a href="../index.html#contact">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container article">
+        <a href="../index.html#research" class="back-link">&larr; Back home</a>
+
+        <p class="article-kicker">Research · Reproducing and extending <em>Agile But Safe</em> (He et al., RSS 2024)</p>
+        <h1>What happens to a fast robot when the obstacles start walking?</h1>
+        <p class="lede">
+            <em>Agile But Safe</em> lets a four-legged robot sprint through a field of obstacles that stand still. I
+            reproduced it, let some of the obstacles walk, and looked for what its safety network is missing.
+        </p>
+
+        <div class="article-meta">
+            <span class="status">Completed study</span>
+            <span>Isaac Gym · Unitree Go1 (simulation)</span>
+            <a href="https://github.com/1sznkaveesh/ABS" target="_blank" rel="noopener">Code</a>
+            <a href="https://arxiv.org/abs/2401.17583" target="_blank" rel="noopener">Original paper</a>
+        </div>
+
+        <figure>
+            <video controls loop muted preload="metadata" playsinline poster="../assets/img/abs-comparison-poster.jpg">
+                <source src="../assets/video/abs-comparison.mp4" type="video/mp4">
+                Your browser does not support embedded video. <a href="../assets/video/abs-comparison.mp4">Download the clip</a>.
+            </video>
+            <figcaption>
+                <b>Video 1.</b> Original ABS (above) and ABS with estimated obstacle speeds (below, alarm level 2%) on the same three
+                maps with the same walking policy, drawn from recorded paths. These are the first three maps on which a walking obstacle in view hits the original. With
+                estimated speeds the robot arrives on two of them and is hit on one. The shaded area is what its rays cover.
+            </figcaption>
+        </figure>
+
+        <aside class="summary" aria-label="Summary">
+            <h2>In short</h2>
+            <ul>
+                <li>With the official code the full system reproduces: <strong>76.7%</strong> arrivals and <strong>4.5%</strong> collisions (paper: 79.1 and 5.7).</li>
+                <li>Most failures are robots that get stuck. Remembering what the rays have seen and planning a way around it raises arrivals from <strong>76.1% to 94.7%</strong>.</li>
+                <li>When a quarter of the obstacles walks, collisions rise from <strong>3.9% to 38.0%</strong>. The safety network cannot see motion, so it warns too late.</li>
+                <li>Estimating the obstacles' speeds from past rays brings this down to <strong>20.6%</strong>. But with wrong and late rays, a network with memory that learned to imitate one with true speeds does just as well (28.4% each), so I had no new method to claim and stopped there.</li>
+            </ul>
+        </aside>
+
+        <div class="prose">
+
+            <h2 id="background">How ABS works</h2>
+
+            <p>
+                <a href="https://arxiv.org/abs/2401.17583" target="_blank" rel="noopener"><em>Agile But Safe</em></a> uses two policies and a switch. The
+                <strong>walking policy</strong> runs towards the goal, fast. A small <strong>safety network</strong> looks at the robot's
+                speed, the goal and 11 distance rays, and gives one number: how close the robot is to a crash that it can no longer
+                avoid. When that number passes a threshold, a <strong>recovery policy</strong> takes over with an evasive move,
+                until the danger is gone.
+            </p>
+
+            <p>
+                The network sees only the present moment. Nothing it is given says whether an obstacle moves.
+            </p>
+
+            <h2 id="reproduction">Step 1: reproduce it</h2>
+
+            <p>
+                I trained three walking policies for the full 10,000 iterations with the official code and tested each for at least
+                30,000 episodes. The targets come from the paper's numbers and spreads and were fixed before that training.
+            </p>
+
+            <div class="table-wrap">
+                <table>
+                    <caption>Table 1. The reproduction. Average of three walking policies, % of episodes.</caption>
+                    <thead>
+                        <tr><th>System</th><th class="num">Arrives</th><th class="num">Collides</th><th class="num">Out of time</th><th>Target</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Full system</td><td class="num hl">76.7</td><td class="num hl">4.5</td><td class="num">18.7</td><td>met</td></tr>
+                        <tr><td>Full system, paper</td><td class="num">79.1</td><td class="num">5.7</td><td class="num">15.2</td><td></td></tr>
+                        <tr><td>Walking policy alone</td><td class="num">71.8</td><td class="num">26.9</td><td class="num">1.3</td><td>narrowly missed</td></tr>
+                        <tr><td>Walking policy alone, paper</td><td class="num">77.3</td><td class="num">21.7</td><td class="num">1.0</td><td></td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>
+                Two things I would not have learned from the average. The same walking policy moves by 5 to 12 points within 400
+                training iterations, so a single checkpoint says little. And the two systems are not tested alike: the official
+                program gives the full system more time and shows it slightly larger obstacles. With equal settings the walking policy
+                alone arrives about as often (75.7% against 76.4%). What the safety part really does is cut collisions, from 22.9% to 6.5%.
+            </p>
+
+            <p>
+                The full system uses the authors' released recovery policy, as their test program does. My own recovery policies
+                turned less precisely; with them, arrivals drop to 70.6% and collisions rise to 13.7%.
+            </p>
+
+            <h2 id="stuck">Step 2: why does it fail?</h2>
+
+            <p>
+                Four out of five failures are not crashes. The robot runs out of time, and in 82 to 92% of those cases it stands in one
+                place while the two policies take turns: the walking policy sets off, the safety network objects, the recovery policy
+                takes over, and it starts again. Neither remembers that this way is blocked.
+            </p>
+
+            <p>
+                So I gave stuck robots a memory: a small map of what the rays have seen, and a way planned on it.
+            </p>
+
+            <div class="table-wrap">
+                <table>
+                    <caption>Table 2. Robots with a temporary goal when they are stuck. Arrives / collides, %, on 3,000 maps for each of three policies.</caption>
+                    <thead>
+                        <tr><th>System</th><th class="num">Nothing goes wrong</th><th class="num">Drift, wrong and late rays</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Original ABS</td><td class="num">76.1 / 3.9</td><td class="num">72.8 / 10.0</td></tr>
+                        <tr><td>Random temporary goal</td><td class="num">83.7 / 9.9</td><td class="num">76.3 / 17.0</td></tr>
+                        <tr><td>Way planned from what the rays have seen</td><td class="num hl">94.7 / 4.4</td><td class="num">84.6 / 10.4</td></tr>
+                        <tr><td>The same, believing only close hits</td><td class="num">93.7 / 5.0</td><td class="num hl">87.9 / 10.7</td></tr>
+                        <tr><td>Way planned with all obstacles known</td><td class="num">95.2 / 3.8</td><td class="num">88.3 / 10.1</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>
+                It works, but it is not new. The paper itself names memory as a remedy, and planners like this are well known. The
+                open field helps too: about half of the rescued robots walk around the outside of the obstacles. Kept inside the field,
+                92.8% arrive.
+            </p>
+
+            <h2 id="moving">Step 3: let the obstacles walk</h2>
+
+            <p>
+                I then let a quarter of the obstacles walk straight ahead at 1.34 m/s, a normal walking speed for people. They never give
+                way. Collisions rise tenfold, from 3.9% to 38.0%.
+            </p>
+
+            <figure>
+                <video controls loop muted preload="metadata" playsinline poster="../assets/img/abs-simulator-poster.jpg">
+                    <source src="../assets/video/abs-simulator.mp4" type="video/mp4">
+                    Your browser does not support embedded video. <a href="../assets/video/abs-simulator.mp4">Download the clip</a>.
+                </video>
+                <figcaption>
+                    <b>Video 2.</b> Six robots in the simulator, original ABS, with some of the obstacles walking.
+                </figcaption>
+            </figure>
+
+            <p>
+                <strong>Is the warning too late, or the evasive move too weak?</strong> I built two mixed systems. One got its warnings
+                from a network that is told the true speeds of the obstacles and its evasive moves from one that is not; the other
+                the reverse. The warnings accounted for the whole difference. Knowing the speeds did not improve the evasive move.
+            </p>
+
+            <p>
+                <strong>What does the network have to know?</strong> I trained twelve safety networks on the same steps, which differ in what
+                they see and how they learn. What they see mattered most: with the true speeds as input, collisions fall to 22.6%; the best
+                network without them stays at 30.7%.
+            </p>
+
+            <h2 id="estimate">Step 4: where can the speeds come from?</h2>
+
+            <p>
+                A real robot is not told how fast people walk. But its rays change as they move. So I trained a recurrent network to
+                estimate the speed of whatever each ray hits, and gave that estimate to the safety network. For a fair
+                comparison every system drives at several alarm levels, and what counts is how often it collides when it still arrives
+                as often as original ABS.
+            </p>
+
+            <figure>
+                <img src="../assets/img/abs-moving-obstacles.png" alt="Bar chart of collisions for seven systems with exact rays and with rays that are 13 percent off and 60 milliseconds late. Exact rays: original 38.0, Kalman tracker 24.2, retrained without memory 31.0, memory that learns outcomes 25.7, memory that imitates true speeds 22.5, learned speed estimate 20.6, given the true speeds 17.2. Wrong and late rays: 43.7, 36.4, 33.8, not run, 28.4, 28.4, 18.6." loading="lazy">
+                <figcaption>
+                    <b>Figure 1.</b> Collisions with walking obstacles, at the arrival rate of original ABS. Dots are the three walking
+                    policies.
+                </figcaption>
+            </figure>
+
+            <p>
+                With exact rays the estimate cuts collisions from 38.0% to 20.6%. Of these 17.4 points, 7.0 come from
+                training among walking obstacles at all, and 10.4 from the estimate. Among standing obstacles
+                nothing is lost: at the alarm level of 2%, 86.7% arrive and 2.0% collide, against 76.1 and 3.9 for the original. At
+                that level 27.1% collide among walking ones.
+            </p>
+
+            <h2 id="decision">The test that decided it</h2>
+
+            <p>
+                A better number is not yet a contribution. The question was whether the robot needs an <em>explicit</em>
+                estimate of speeds, or whether a network with memory can learn the danger directly. I wrote the target
+                down first: with wrong and late rays, at least 3 points fewer collisions than each rival on average, and
+                fewer with every walking policy.
+            </p>
+
+            <ul>
+                <li><strong>Against a tuned Kalman tracker:</strong> 8.1 points better. This says little, because with such rays the tracker is worse than a network without memory.</li>
+                <li><strong>Against a recurrent network that learned to imitate the one with true speeds:</strong> 0.0 points better (+1.9, &minus;1.1 and &minus;0.7). <strong>Target missed.</strong></li>
+            </ul>
+
+            <p>
+                So the speeds matter in training, but the network does not need an explicit estimate of them. (An earlier
+                network with memory that learned from outcomes alone was hardly better than one without memory: 30.3%
+                against 31.0%.) And training a network with memory on privileged information is an established recipe,
+                from <a href="https://arxiv.org/abs/2107.04034" target="_blank" rel="noopener">RMA</a> to <a
+                href="https://arxiv.org/abs/2501.04276" target="_blank" rel="noopener">BAS</a>, which does it for the ABS
+                safety network. There was no new method left to claim, so I stopped.
+            </p>
+
+            <h2 id="open">What is still open</h2>
+
+            <ul>
+                <li><strong>Bad rays.</strong> With wrong and late rays, even the best systems I built are about 10 points behind one that is given the true speeds.</li>
+                <li><strong>The blind side.</strong> Of the original's 38.0 points, 15.9 are hits from outside the 90 degrees that the rays cover. 9.1 hit a robot that already stands at its goal; the two overlap.</li>
+            </ul>
+
+            <h2 id="limitations">Limitations</h2>
+
+            <ul>
+                <li>Simulation only. Nothing here was tested on a real robot.</li>
+                <li>One robot model, one walking speed, and obstacles that walk straight and never react.</li>
+                <li>Three walking policies, and one training run for each network.</li>
+                <li>The maps are the ones I used while developing.</li>
+            </ul>
+
+            <h2 id="earlier">The earlier study</h2>
+
+            <p>
+                Before this I tried to retrain the safety value online, for goals farther away than in training:
+                <a href="abs-online-adaptation.html">Can a robot's safety switch learn on the job?</a>
+            </p>
+
+        </div>
+
+        <div class="article-end">
+            <a class="btn btn-primary" href="https://github.com/1sznkaveesh/ABS" target="_blank" rel="noopener">Code on GitHub</a>
+            <a class="btn" href="https://agile-but-safe.github.io" target="_blank" rel="noopener">Original ABS project</a>
+            <a class="btn" href="../index.html#research">&larr; Back home</a>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <span>&copy; 2026 Kaveesh Chaudhari</span>
+            <span><a href="https://github.com/1sznkaveesh" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.linkedin.com/in/kaveesh-chaudhari-2136822a4/" target="_blank" rel="noopener">LinkedIn</a></span>
+        </div>
+    </footer>
+
+</body>
+</html>

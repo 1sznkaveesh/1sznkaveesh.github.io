@@ -34,9 +34,6 @@
         <section class="intro" aria-labelledby="hello">
             <div class="intro-text">
                 <div class="intro-top">
-                    <!-- Add a photo of yourself here; it makes the page feel much more personal:
-                    <img class="avatar" src="assets/img/me.jpg" alt="Kaveesh Chaudhari">
-                    -->
                     <div>
                         <h1 id="hello">Hi, I'm Kaveesh.</h1>
                         <p class="role">Computer science student at BITS Pilani, Hyderabad</p>
@@ -95,6 +92,27 @@
             <div class="entries">
 
                 <article class="entry">
+                    <a class="entry-thumb" href="projects/abs.html" tabindex="-1" aria-hidden="true">
+                        <img src="assets/img/abs-robot.jpg" alt="" loading="lazy">
+                    </a>
+                    <div>
+                        <h3 class="entry-title"><a href="projects/abs.html">What happens to a fast robot when the obstacles start walking?</a></h3>
+                        <p class="entry-basis">Reproducing and extending <em>Agile But Safe</em> (He et al., RSS 2024) · Isaac Gym, Unitree Go1</p>
+                        <p class="entry-desc">
+                            ABS lets a robot sprint through obstacles that stand still. I reproduced it (76.7% arrivals, 4.5%
+                            collisions), then let a quarter of the obstacles walk: collisions rose from 3.9% to 38.0%.
+                            Estimating their speeds from past distance rays cut that to 20.6%. With wrong and late rays a
+                            network with memory that imitates true speeds did just as well, so I do not claim a new method.
+                        </p>
+                        <div class="entry-links">
+                            <a class="more" href="projects/abs.html">Read the write-up &rarr;</a>
+                            <a href="https://github.com/1sznkaveesh/ABS" target="_blank" rel="noopener">Code</a>
+                            <a href="https://arxiv.org/abs/2401.17583" target="_blank" rel="noopener">Original paper</a>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="entry">
                     <a class="entry-thumb contain" href="projects/abs-online-adaptation.html" tabindex="-1" aria-hidden="true">
                         <img src="assets/img/abs-stratification.png" alt="" loading="lazy">
                     </a>
@@ -111,7 +129,7 @@
                         </p>
                         <div class="entry-links">
                             <a class="more" href="projects/abs-online-adaptation.html">Read the write-up &rarr;</a>
-                            <a href="https://github.com/1sznkaveesh/ABS" target="_blank" rel="noopener">Code</a>
+                            <a href="https://github.com/1sznkaveesh/ABS/tree/research-final" target="_blank" rel="noopener">Code</a>
                             <a href="https://arxiv.org/abs/2401.17583" target="_blank" rel="noopener">Original paper</a>
                         </div>
                     </div>
@@ -127,9 +145,9 @@
                         <p class="entry-desc">
                             DreamWaQ gives a walking robot a learned latent that is meant to capture the terrain under its
                             feet. After reproducing it, I went looking for that terrain information and couldn't find it.
-                            The latent had collapsed to its prior (0 of 16 dimensions active), so the robot was effectively
-                            walking blind. I also tested a fix for its velocity-estimation gap. It failed the criteria I'd
-                            set in advance, so I rejected it.
+                            The latent was empty (0 of 16 dimensions active) because of how the losses are scaled. With matched
+                            scaling it fills, and the velocity estimate gets 21% more accurate, but over five pairs of training
+                            runs the falls do not measurably change (&minus;0.4 points, 95% interval &minus;5.2 to +4.4).
                         </p>
                         <div class="entry-links">
                             <a class="more" href="projects/dreamwaq.html">Read the write-up &rarr;</a>
@@ -215,7 +233,6 @@
                     I'm always eager to learn new things and connect with more people.
                     You can find me on <a href="https://www.linkedin.com/in/kaveesh-chaudhari-2136822a4/" target="_blank" rel="noopener">LinkedIn</a>,
                     and all my code is on <a href="https://github.com/1sznkaveesh" target="_blank" rel="noopener">GitHub</a>.
-                    <!-- TODO: add your email, e.g.  Or just email me at <a href="mailto:you@example.com">you@example.com</a>. -->
                 </p>
             </div>
         </section>
