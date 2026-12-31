@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>What Is DreamWaQ's Imagination Imagining? | Kaveesh Chaudhari</title>
-    <meta name="description" content="A reproduction of DreamWaQ that finds its latent empty, traces this to how the losses are scaled, and measures what a matched scaling changes: a 21% better velocity estimate, but no measurable change in falls.">
+    <title>Rebuilding DreamWaQ, and the pushes that never arrived | Kaveesh Chaudhari</title>
+    <meta name="description" content="DreamWaQ lets a robot dog walk over rough ground without seeing it. While I was rebuilding it in simulation, I found that the random pushes that should teach such robots to keep their balance almost never reach them. The reason is in the training code that many projects start from. When robots are pushed often in training, this makes a large difference. At the usual, lower rates I could not show a clear one. Simpler robots also did at least as well as DreamWaQ in my push tests, which is not what the paper reports.">
     <meta name="author" content="Kaveesh Chaudhari">
-    <meta property="og:title" content="What Does DreamWaQ's Context Encoder Learn?">
+    <meta property="og:title" content="Rebuilding DreamWaQ, and the pushes that never arrived">
     <meta property="og:type" content="article">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232c6a58'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' font-weight='600' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,466 +31,203 @@
     <main class="container article">
         <a href="../index.html#research" class="back-link">&larr; Back home</a>
 
-        <p class="article-kicker">Research · Reproducing <em>DreamWaQ</em> (Nahrendra et al., ICRA 2023)</p>
-        <h1>What is DreamWaQ's &ldquo;imagination&rdquo; actually imagining?</h1>
+        <p class="article-kicker">Research · Based on <em>DreamWaQ</em> (Nahrendra et al., ICRA 2023)</p>
+        <h1>Rebuilding DreamWaQ, and the pushes that never arrived</h1>
         <p class="lede">
-            I reproduced DreamWaQ end to end and went looking for the terrain information its &beta;-VAE encoder
-            is supposed to learn. The latent was empty. I found out why, filled it, and measured whether that helps
-            the robot.
+            DreamWaQ lets a robot dog walk over rough ground without seeing it. While I was rebuilding it in simulation, I found
+            that the random pushes that should teach such robots to keep their balance almost never reach them. The reason is in
+            the training code that many projects start from. When robots are pushed often in training, this makes a large difference.
+            At the usual, lower rates I could not show a clear one. Simpler robots also did at least as well as DreamWaQ in my push
+            tests, which is not what the paper reports.
         </p>
 
         <div class="article-meta">
-            <span class="status">Completed study</span>
-            <span>Isaac Gym · PyTorch · Unitree Go2 (simulation)</span>
+            <span>Isaac Gym · Unitree A1 (simulation)</span>
             <a href="https://github.com/1sznkaveesh/DreamWaQ" target="_blank" rel="noopener">Code</a>
             <a href="https://arxiv.org/abs/2301.10602" target="_blank" rel="noopener">Original paper</a>
         </div>
 
-        <aside class="summary" aria-label="Summary">
-            <h2>In short</h2>
-            <ul>
-                <li>The reproduction trains well, but in this implementation the encoder's posterior collapses: <strong>0 of 16</strong> latent dimensions are active, and mutual information with terrain type is about <strong>0.5%</strong> of the terrain entropy.</li>
-                <li>Probes, interventions and cross-terrain shuffles find no reliable terrain signal in the latent at the checkpoint I studied. The posterior mean does carry some locomotion telemetry (contacts, velocity, command), but it is too small for the policy to respond to.</li>
-                <li>The cause is how this code scales its losses. With matched scaling, <strong>2 to 3</strong> dimensions become active in all eight training runs.</li>
-                <li>That makes the velocity estimate <strong>21%</strong> more accurate, but does not measurably change the falls: <strong>&minus;0.4 points</strong> over five pairs of training runs (95% interval &minus;5.2 to +4.4). The active latent still says little about the terrain.</li>
-                <li>The deployed policy falls more often with estimated velocity than with true velocity (<strong>3.62% vs. 1.20%</strong>). Training without AdaBoot failed both thresholds I had set and was rejected.</li>
-                <li>All of this is about one public implementation. The paper does not state its own scaling.</li>
-            </ul>
-        </aside>
-
         <div class="prose">
 
-            <h2 id="background">Background: the DreamWaQ system</h2>
+            <h2>What DreamWaQ is</h2>
 
             <p>
-                <a href="https://arxiv.org/abs/2301.10602" target="_blank" rel="noopener"><em>DreamWaQ</em></a>
-                (Nahrendra et al., ICRA 2023) replaces the explicitly supervised adaptation module of RMA (Rapid Motor
-                Adaptation, RSS 2021) with a &beta;-VAE context encoder (CENet). Given the last five steps of the robot's
-                own proprioceptive history (body rotation rate, gravity direction, command, joint positions and velocities, previous
-                action), the encoder produces 16 Gaussian latents and an estimate of body velocity. The decoder predicts the next
-                45-value observation. The actor receives the current observation, the velocity estimate and the latent.
+                Most robot dogs that climb stairs use a camera or a laser scanner to see them. DreamWaQ does without. The robot
+                only feels how its joints move and how its body turns and tilts, and it has to work out the rest from that, a bit
+                like walking down the stairs in the dark.
             </p>
 
             <p>
-                The design intent is implicit terrain imagination: the latent should summarize what the feet have
-                touched, and that summary should guide the actor on hard terrain. The central questions here were whether
-                the latent actually carries that summary, and whether the sampling step matters to the resulting actions
-                at all.
+                It learns this by trial and error in a simulator, where 4,096 robots practise at the same time. A small network
+                looks at the last five moments, a tenth of a second, and estimates how fast the robot is moving, which it cannot
+                measure directly. It also passes on 16 numbers of its own choice that should help to predict what the robot will
+                feel next. The authors call this imagining the terrain.
             </p>
 
-            <h2 id="method">What I did</h2>
-
-            <ul>
-                <li>Reproduced the full system (Isaac Gym, Unitree Go2) on the community implementation <code>curieuxjy/go2_dreamwaq</code>.</li>
-                <li>Added a deterministic CENet variant (flat 16-wide encoder head, KL term forced to zero), a stochastic baseline task and a &beta;-zero task, and two curriculum-speed tasks for controlled experiments.</li>
-                <li>Audited the implementation against the paper, line by line.</li>
-                <li>Ran a posterior-collapse audit, latent interventions on a frozen actor, a causal analysis of CENet's training dynamics, and a full probing study.</li>
-                <li>Ran controlled stability experiments across three curriculum conditions, with five repeat runs each.</li>
-                <li>Measured the estimated-velocity deployment gap, then implemented and evaluated an AdaBoot-off training ablation against pre-registered closed-loop fall-rate criteria.</li>
-            </ul>
-
-            <p>
-                The repository contains the code, committed metrics, figures and documentation. Large checkpoints and raw
-                evaluation data are not in it. Everything up to the scaling test comes from the first study, on the branch
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/tree/first-study" target="_blank" rel="noopener"><code>first-study</code></a>.
-            </p>
-
-            <h2 id="reproduction">The reproduction</h2>
-
-            <p>
-                The stochastic baseline trained cleanly for 1,500 iterations. It follows the paper's method, with two differences to
-                keep in mind: it uses a Unitree Go2 instead of the paper's A1, and the paper does not state its &beta; or whether
-                its losses are summed or averaged, so those come from the community code.
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 1. Training markers of the stochastic baseline run. Start is iteration 100 (about 300 for the KL) and end is iteration 1,500.</caption>
-                    <thead>
-                        <tr><th>Quantity</th><th class="num">Start</th><th class="num">End</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Reward</td><td class="num">1.84</td><td class="num">13.59</td></tr>
-                        <tr><td>Terrain level</td><td class="num">0</td><td class="num">6.22</td></tr>
-                        <tr><td>CENet reconstruction loss</td><td class="num">0.4716</td><td class="num">1.0052</td></tr>
-                        <tr><td>CENet velocity loss</td><td class="num">0.1841</td><td class="num">0.2411</td></tr>
-                        <tr><td>Weighted KL</td><td class="num hl">0.094</td><td class="num hl">0.060</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>
-                The last row is the first hint that something is off with the latent: the KL term is small and barely
-                moves. The rest of the project follows that thread.
-            </p>
-
-            <h2 id="collapse">Evidence of posterior collapse</h2>
-
-            <p>An audit of the iteration-500 checkpoint of the stochastic baseline (256,000 samples) found textbook posterior collapse:</p>
-
-            <ul>
-                <li><strong>KL stays near zero.</strong> Summed over all 16 dimensions, the mean is 0.037 nats, the median 0.024, and 18% of samples below 0.01.</li>
-                <li><strong>No latent dimension is active.</strong> The per-dimension signal-over-noise criterion marks all 16 inactive.</li>
-                <li><strong>The posterior matches the prior.</strong> Mean &sigma; is 0.9996 (std 0.030), i.e. the standard-Gaussian prior.</li>
-                <li><strong>Mutual information with terrain is negligible.</strong> MI between the posterior mean and terrain type is 0.0148 nats against a terrain entropy of 2.996 nats, about 0.5%.</li>
-                <li><strong>Sampling does not help reconstruction.</strong> Reconstruction error with the sampled latent is 0.7711, versus 0.7611 when feeding a constant zero (a ~1.4% difference).</li>
-            </ul>
-
-            <figure>
-                <img src="../assets/img/dreamwaq-mu-histogram.png" alt="Sixteen histograms of the posterior mean, one per latent dimension, each tightly concentrated around zero." loading="lazy">
+            <figure class="wide-block">
+                <video controls loop muted preload="metadata" playsinline poster="../assets/img/dreamwaq-stairs-poster.jpg">
+                    <source src="../assets/video/dreamwaq-stairs.mp4" type="video/mp4">
+                    Your browser does not support embedded video. <a href="../assets/video/dreamwaq-stairs.mp4">Download the clip</a>.
+                </video>
                 <figcaption>
-                    <b>Figure 1.</b> Posterior means per latent dimension over 256,000 samples. Every dimension is concentrated
-                    near zero, consistent with a prior-like collapse. Source: <code>stage1/audit_posterior_collapse.py</code>.
+                    <b>Video 1.</b> My version of DreamWaQ walking up stairs it cannot see. The front legs are blue and the rear
+                    legs red. All six robots have learned the same, but their weight, motors and grip differ a little.
                 </figcaption>
             </figure>
 
-            <figure>
-                <img src="../assets/img/dreamwaq-kl-per-dim.png" alt="Bar chart of mean KL divergence per latent dimension; all sixteen bars are below the 0.01 activity threshold." loading="lazy">
+            <h2>Rebuilding it</h2>
+
+            <p>
+                My first version was built on somebody else's public code for a newer robot, the Go2. I spent months on the
+                question why the 16 numbers stayed empty there, and the reason was one part of the training that counted 45 times
+                too much. Correcting it made the estimated speed 21% more accurate, but I could not measure fewer falls. Then I
+                noticed that this code also gave the robot a wrong sense of tilt. Which way felt downhill depended on the compass
+                direction it was facing. All my robots had learned with it, so I started again.
+            </p>
+
+            <p>
+                The new version is written from the paper, with the same robot, networks and random changes. Where the paper leaves
+                something open, I mostly use the settings of the code it builds on. The pushes in training are my own choice, one
+                every second, because the paper does not say how often its robots are pushed. The paper reports that its robot withstands pushes of
+                up to 1.12 m/s. Mine withstands 1.4 m/s, which means that at least half of 200 robots are still on their feet
+                after a minute with a push every second. That is only a rough comparison, because the paper does not say how
+                exactly it counted, or on what ground.
+            </p>
+
+            <h2>The pushes that never arrived</h2>
+
+            <p>
+                To make them robust, the robots are pushed at random during training. In the simulator, a push is just a sudden
+                change of speed. DreamWaQ builds on a public training program called legged_gym, which pushes all robots at once.
+                In the same step it also puts the robots that have just fallen, or whose time is up, back to their start.
+            </p>
+
+            <p>
+                The simulator accepts only one such change per step. If there are two, the second one counts and the first is
+                forgotten, without any error message. So when even one robot goes back to its start in the step of a push, none
+                of the robots is pushed. And with 4,096 robots, about four go back to their start in every single step.
+            </p>
+
+            <p>
+                I counted it in the unchanged legged_gym. Out of 25 pushes, not one reached the robots. With only 256 robots, 15
+                of the 25 pushes met a robot going back to its start, and those were lost too, while the other 10 arrived. When I
+                made both changes in one go, the pushes reached 99.7% of the 4,096 robots.
+            </p>
+
+            <h2>What it changes</h2>
+
+            <p>
+                To see whether this matters, I trained DreamWaQ three times with pushes that arrive and three times with pushes that get lost
+                the way they do in legged_gym, and changed nothing else. Then I pushed them on flat ground, once a second
+                for a minute.
+            </p>
+
+            <figure class="wide-block">
+                <div class="chart">
+                    <div>
+                        <p class="title">Pushes of up to 1 m/s</p>
+                        <div class="row"><span class="name">Lost in training</span><span class="track"><i class="bar" style="width:48.2%"></i></span><span class="value">48</span></div>
+                        <div class="row mine"><span class="name">Real in training</span><span class="track"><i class="bar" style="width:92.7%"></i></span><span class="value">93</span></div>
+                    </div>
+                    <div>
+                        <p class="title">Pushes of up to 1.5 m/s</p>
+                        <div class="row"><span class="name">Lost in training</span><span class="track"><i class="bar" style="width:5.2%"></i></span><span class="value">5</span></div>
+                        <div class="row mine"><span class="name">Real in training</span><span class="track"><i class="bar" style="width:44.0%"></i></span><span class="value">44</span></div>
+                    </div>
+                </div>
                 <figcaption>
-                    <b>Figure 2.</b> Mean per-dimension KL divergence. All 16 dimensions stay below the 0.01-nat activity
-                    threshold (dashed).
-                </figcaption>
-            </figure>
-
-            <p>
-                This matters because the point of CENet is to produce terrain features implicitly through the latent. At this
-                checkpoint the latent carries almost none, so I see no sign of that mechanism working in this implementation.
-            </p>
-
-            <p>
-                <strong>A likely cause is loss scaling.</strong> The code averages the reconstruction error over 45 outputs but sums
-                the KL over 16 latent dimensions, and &beta; grows to 4 within about 140 iterations. Against a summed reconstruction
-                error, that is equivalent to &beta; = 180, which pushes hard towards an empty latent. I tested this by retraining,
-                see <a href="#scaling">below</a>.
-            </p>
-
-            <h2 id="recon-loss">Reconstruction loss climbs 113%</h2>
-
-            <p>
-                The reconstruction loss grows by 113% (0.4716 &rarr; 1.0052) between iterations 100 and 1,500, even as locomotion
-                improves. I compared it with the run's other training scalars to see what rises with it.
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 2. Correlates of the rising reconstruction loss.</caption>
-                    <thead>
-                        <tr><th>Quantity</th><th class="num">Value</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Correlation with terrain level</td><td class="num hl">r = 0.949</td></tr>
-                        <tr><td>Correlation with reward</td><td class="num">r = 0.255</td></tr>
-                        <tr><td>Correlation with velocity loss</td><td class="num">r = &minus;0.327</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>
-                Reconstruction loss rises in step with terrain level (r = 0.949), far more closely than with reward or velocity loss.
-                The simplest reading is that the next observation is harder to predict on harder terrain.
-            </p>
-
-            <figure>
-                <img src="../assets/img/dreamwaq-full-timeline.png" alt="Stacked training curves for a stochastic and a deterministic run: reward, terrain level, episode length, reconstruction loss, velocity loss and AdaBoot probability." loading="lazy">
-                <figcaption>
-                    <b>Figure 3.</b> Training timelines of the stochastic baseline (blue) and the deterministic variant (orange). Both were
-                    restarted from a checkpoint at iteration 500, which causes the jump there. A spike at the very start sets the
-                    scale of the reconstruction-loss panel, so its later rise is not visible here. Source:
-                    <code>forensic_report.py</code>.
+                    <b>Figure 1.</b> Robots still on their feet after a minute of pushes, in %, with 200 robots for each training
+                    and strength.
                 </figcaption>
             </figure>
 
             <p>
-                <strong>Caveat:</strong> this is one run, and terrain level and reconstruction loss both rise over training, so the
-                correlation does not prove a cause.
-            </p>
-
-            <h2 id="interventions">Latent interventions on the frozen actor</h2>
-
-            <p>
-                Intervening on a checkpoint is the cleanest way to ask how much the actor depends on the latent. With the
-                actor and CENet frozen, the mean action change caused by each perturbation was measured on 255,488 samples
-                from 512 environments across 20 terrains:
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 3. Mean action change under latent interventions (mean action magnitude is 1.77 rad).</caption>
-                    <thead>
-                        <tr><th>Intervention</th><th class="num">Mean action change (rad)</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Clamp <i>z</i> to zero</td><td class="num">0.0679</td></tr>
-                        <tr><td>Feed &mu; instead of sampled <i>z</i></td><td class="num">0.0678</td></tr>
-                        <tr><td>Zero both <i>z</i> and the velocity estimate</td><td class="num">0.1964</td></tr>
-                        <tr><td>Swap <i>z</i> between same-terrain pairs</td><td class="num">0.0926</td></tr>
-                        <tr><td>Shuffle <i>z</i> across terrains</td><td class="num">0.0943</td></tr>
-                        <tr><td>Action Jacobian w.r.t. <i>z</i></td><td class="num">0.013</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>Three readings:</p>
-            <ol>
-                <li><strong>To the actor, &mu; is the same as zero.</strong> Clamping <i>z</i> to zero (0.0679 rad) and replacing it with &mu; (0.0678 rad) are almost identical, as expected once the posterior has collapsed.</li>
-                <li><strong>The <i>z</i> channel has a small effect, and it is mostly noise.</strong> 0.068 rad against a mean action magnitude of 1.77 rad is about 3.8%, and its Jacobian term is by far the smallest of the three inputs (observations 0.113, velocity 0.079, <i>z</i> 0.013). Since &mu; is close to zero, what the actor responds to is the random sample.</li>
-                <li><strong>No clear terrain-specific signal.</strong> Swapping <i>z</i> across terrains changes actions barely more than shuffling it within a terrain (0.0943 vs. 0.0926).</li>
-            </ol>
-
-            <h2 id="probing">What &mu; and &sigma; encode</h2>
-
-            <p>
-                The probing study (linear, MLP and random-forest probes; balanced accuracy and R&sup2;; permutation
-                baselines; environment-wise cross-validation) asks directly what can be read out of the latent mean and
-                the latent &sigma;.
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 4. MLP probe scores: balanced accuracy for contact and terrain, R&sup2; for velocity and command. Unseen means tested on environments the probe never saw, so it is the column to trust. Chance is for that column.</caption>
-                    <thead>
-                        <tr><th>Target</th><th class="num">In-domain</th><th class="num">Unseen</th><th class="num">Chance</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Foot contact (left hind), from &mu;</td><td class="num">0.738</td><td class="num">0.610</td><td class="num">0.505</td></tr>
-                        <tr><td>Estimated velocity <i>x</i>, from &mu;</td><td class="num">0.686</td><td class="num">0.474</td><td class="num">&minus;0.173</td></tr>
-                        <tr><td>Command <i>x</i>, from &mu;</td><td class="num">0.628</td><td class="num">0.526</td><td class="num">&minus;0.180</td></tr>
-                        <tr><td>Terrain type, from &mu;</td><td class="num">0.110</td><td class="num">0.071</td><td class="num">0.053</td></tr>
-                        <tr><td>Terrain type, from sampled <i>z</i></td><td class="num">0.051</td><td class="num">0.095</td><td class="num">0.065</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>
-                The latent mean encodes some locomotion telemetry (foot contact, estimated velocity, command) and very little terrain
-                identity. In-domain, the MLP reads terrain at 0.110 and a random forest at 0.200, against a chance level of 0.050. Most
-                of that disappears on unseen environments (0.071 and 0.067, against 0.053). Those last scores are noisy: the
-                95% interval for <i>z</i> runs from 0 to 0.17, so a weak terrain signal cannot be ruled out.
+                With real pushes in training, the robots withstand 1.4 m/s, and with lost ones 1.0 m/s. The paper's 1.12 m/s is
+                in between, and I cannot tell from the paper whether its pushes arrived.
             </p>
 
             <p>
-                Other measures agree. In-domain, the sampled latent is at chance on every target, a temporal probe on <i>z</i> sequences
-                does not recover terrain either (score 0.0142, below chance), and <i>z</i> is at chance around rare collision events. The
-                latent &sigma;, which the policy never receives, encodes the same kind of telemetry slightly less well than &mu;:
-                estimated velocity at 0.627, command at 0.573 and action norm at 0.499, with terrain type at chance (0.041).
+                On rough ground with pushes, the robots that hardly ever felt a push in training fall in 27.9% of the rounds of
+                20 seconds, the others in 7.1%. When nobody pushes
+                them, I see no clear difference: 2.3% against 1.7%, and the order changes from training to training.
             </p>
 
-            <p>
-                Sensitivity analysis adds the last piece. Changing one latent dimension at a time and averaging over the 16, fixing
-                &mu; at its average moves the policy output by a KL of 2.7&times;10<sup>&minus;5</sup>, zeroing <i>z</i> moves it by
-                9.3&times;10<sup>&minus;3</sup>, and redrawing the sampling noise moves it by 1.85&times;10<sup>&minus;2</sup>. The part
-                that depends on the robot's history (&mu;) has almost no effect; the random part has a small one. With a signal-to-noise
-                ratio of about 0.003, the sampled channel is close to pure noise.
-            </p>
-
-            <h2 id="instability">Training collapses in long runs</h2>
-
-            <p>
-                The deterministic variant (flat encoder head, no KL) produced one training collapse in 16 recorded runs: a long run that
-                fell apart near iteration 1,020, at a terrain level around 4.5. It was not the only collapse in the project. Both
-                stochastic runs from the final phase also collapsed late, near iteration 3,389 (AdaBoot on) and 3,138 (AdaBoot off).
-            </p>
-
-            <figure>
-                <img src="../assets/img/dreamwaq-collapse-zoom.png" alt="Zoomed training curves around the deterministic run's collapse near iteration 1,020." loading="lazy">
+            <figure class="wide-block">
+                <video controls loop muted preload="metadata" playsinline poster="../assets/img/dreamwaq-pushes-poster.jpg">
+                    <source src="../assets/video/dreamwaq-pushes.mp4" type="video/mp4">
+                    Your browser does not support embedded video. <a href="../assets/video/dreamwaq-pushes.mp4">Download the clip</a>.
+                </video>
                 <figcaption>
-                    <b>Figure 4.</b> Training curves around the deterministic run's failure near iteration 1,020. Source:
-                    <code>forensic_report.py</code> on the merged TensorBoard scalars.
+                    <b>Video 2.</b> Robots standing still while they are pushed by up to 1.3 m/s every second. The ones above were
+                    trained with lost pushes, the ones below with real ones. A robot that has fallen turns red and starts again.
                 </figcaption>
             </figure>
 
             <p>
-                Short runs did not show it. In 15 controlled 500-iteration runs of the deterministic variant (three
-                curriculum conditions &times; five repeats), none collapsed. The per-condition 95% confidence interval
-                tops out at 52%, and the pooled upper bound is around 22%. Every collapse I saw came after iteration
-                1,000, so runs this short cannot say how often long runs fail. An 80-iteration diagnostic window on a
-                healthy deterministic run stayed healthy throughout.
+                My robots are pushed every second in training, and that is a lot. legged_gym pushes them only every 15 seconds. So I
+                also trained robots with legged_gym itself, three times unchanged and three times with both changes in one go. There the repair
+                did not help: the robots withstand 1.5 m/s unchanged and 1.25 m/s repaired, in a test with pushes
+                forwards, backwards and sideways only.
             </p>
 
             <p>
-                The curriculum-speed manipulation did have a real effect on terrain progress (slow &minus;1.28 levels,
-                original +1.11, fast +3.26; all pairwise differences significant at p = 0.008), but none on collapse. I
-                have no causal story and no measured trigger for any of these collapses.
-            </p>
-
-            <h2 id="deployment">The deployment gap and the AdaBoot-off test</h2>
-
-            <p>
-                The next question concerned the velocity input rather than the latent. At the frozen AdaBoot-on baseline
-                (iteration 3,000, seed 101), the policy was evaluated in closed loop with the simulator's true velocity and
-                with CENet's estimated velocity. The deployment channel was worse: 3.62% falls vs. 1.20%, a difference of
-                +2.42 percentage points (95% cluster CI [+1.16, +3.73]).
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 5. Baseline (AdaBoot on), closed-loop fall rates.</caption>
-                    <thead>
-                        <tr><th>Velocity input</th><th class="num">Episodes</th><th class="num">Falls</th><th class="num">Fall rate</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>True velocity</td><td class="num">1,166</td><td class="num">14</td><td class="num">1.20%</td></tr>
-                        <tr><td>Estimated velocity</td><td class="num">1,189</td><td class="num">43</td><td class="num hl">3.62%</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>
-                The estimator itself was nearly unbiased on these closed-loop states, which points to the actor's side.
-                The training mixture is close to the clean channel (1.54% in the 50/50 condition), and pure estimated
-                velocity is effectively absent from training. The targeted intervention was therefore simple: disable
-                AdaBoot so the actor receives estimated velocity on every training step. The switch was opt-in, active on
-                every rollout step, and evaluated at the same fixed iteration-3,000 checkpoint.
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 6. AdaBoot-off intervention, closed-loop fall rates. Pre-registered thresholds: estimated &le; 2.2%, true &le; 2.0%.</caption>
-                    <thead>
-                        <tr><th>Velocity input</th><th class="num">Episodes</th><th class="num">Falls</th><th class="num">Fall rate</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>True velocity</td><td class="num">1,209</td><td class="num">68</td><td class="num hl">5.62%</td></tr>
-                        <tr><td>Estimated velocity</td><td class="num">1,201</td><td class="num">53</td><td class="num hl">4.41%</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>
-                Both pre-registered thresholds failed. On the estimated-velocity channel, the change against baseline was
-                +0.80 percentage points (95% CI [&minus;0.91, +2.53]), so there was no statistically conclusive improvement.
-                The true-velocity condition regressed by +4.42 points (95% CI [+2.74, +6.10]). The run also trained less
-                stably than the baseline: reward 3.86 vs. 8.74 at iteration 3,000, 20 negative-reward iterations vs. 1, and
-                an earlier collapse after iteration 3,000.
+                Then I did the same with a push every 4 seconds. The repaired robots
+                withstand 1.92 m/s and the unchanged ones 1.42 m/s. The repaired robot was better in all three pairs, but
+                most of the difference comes from one weak unchanged robot. Three pairs are too few to be sure.
             </p>
 
             <p>
-                The intervention was rejected. No second training seed and no alternative intervention were run. The
-                true-velocity regression is partly out-of-distribution, because the evaluator supplies RMS-normalized true
-                velocity while the intervention trained on raw estimated velocity, so the rejection rests on the deployment
-                channel. That channel misses its absolute threshold and shows no improvement. No novelty is claimed: this is
-                DreamWaQ's own "w/o AdaBoot" ablation.
+                The code of my first version has the same two steps, and it pushes every second, as I do now. They are also in at least
+                11 other public projects that are built on legged_gym, among them walk-these-ways, extreme-parkour and humanoid-gym.
+                Those push every 4 to 16 seconds. I read their code but
+                did not run it, and I cannot say whether any of their robots would be better without the mistake. Unitree's own
+                version has not had the problem since December 2024, because it pushes after the robots have gone back to their
+                start. I have not found anyone who describes it.
             </p>
 
-            <p class="note">
-                Full record:
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/first-study/reports/DEPLOYMENT_ROBUSTNESS.md" target="_blank" rel="noopener">final report</a> ·
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/first-study/docs/DEPLOYMENT_ROBUSTNESS_REPRODUCTION.md" target="_blank" rel="noopener">reproduction protocol</a> ·
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/first-study/docs/DEPLOYMENT_ROBUSTNESS_IMPLEMENTATION.md" target="_blank" rel="noopener">implementation and diff</a> ·
-                <a href="https://github.com/1sznkaveesh/DreamWaQ/blob/first-study/docs/FINAL_ARCHIVE.md" target="_blank" rel="noopener">artifact archive</a>
-            </p>
-
-            <h2 id="scaling">Filling the latent: does it help?</h2>
+            <h2>Compared with simpler robots</h2>
 
             <p>
-                In December 2026 I trained the original and a corrected version in pairs, each pair with the same seed. The
-                corrected one divides the KL weight by 45, so that both loss terms are summed. Everything else is the same. Each
-                policy then walked 5,000 episodes, spread evenly over the terrain map (60% stairs, 20% slopes, 20% blocks). The
-                fall rates cannot be compared with those above, which come from other checkpoints and another test program.
-            </p>
-
-            <div class="table-wrap">
-                <table>
-                    <caption>Table 7. Five pairs of training runs (seeds 4 to 8, 1,500 iterations). The last column has the 95% interval of the paired difference.</caption>
-                    <thead>
-                        <tr><th>Quantity</th><th class="num">Original</th><th class="num">Corrected</th><th class="num">Difference</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Active latent dimensions, of 16</td><td class="num">0</td><td class="num">2 to 3</td><td class="num"></td></tr>
-                        <tr><td>Falls, % of episodes</td><td class="num">17.9</td><td class="num">17.5</td><td class="num hl">&minus;0.4 (&minus;5.2 to +4.4)</td></tr>
-                        <tr><td>Error of the velocity estimate, m/s</td><td class="num">0.177</td><td class="num">0.139</td><td class="num hl">&minus;0.038 (&minus;0.046 to &minus;0.030)</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <figure>
-                <img src="../assets/img/dreamwaq-pairs.png" alt="Two panels with one row for each of eight seeds. Left: falls of the original and the corrected version, in no consistent order. Right: error of the velocity estimate, lower for the corrected version in all five pairs measured." loading="lazy">
-                <figcaption>
-                    <b>Figure 5.</b> All pairs of training runs. The falls go either way. The velocity estimate improves in all five pairs in which it was measured.
-                </figcaption>
-            </figure>
-
-            <ul>
-                <li><strong>The scaling was the cause.</strong> The latent was empty in all eight original runs and active in all eight corrected ones.</li>
-                <li><strong>No measurable change in falls.</strong> Three earlier pairs had even shown more falls (+5.3, +0.8 and +4.0 points). I ran the five new pairs to check that, and it did not repeat. Training seeds of the same version differ by up to 13 points, so three pairs were too few to say anything.</li>
-                <li><strong>The velocity estimate improves in all five new pairs,</strong> by 21% on average.</li>
-                <li><strong>The active latent still says little about the terrain.</strong> In the policies of seeds 1 to 3, on the harder half of the levels, a small network that has to name the kind of terrain (five kinds, chance 0.20) scores 0.71 to 0.73 from the true ground heights, 0.23 to 0.25 from the latent's mean, and 0.20 from the sampled latent that the policy sees. The correction does not change this.</li>
-            </ul>
-
-            <p>
-                On the way I found two faults that affect my earlier runs. The training script ignored the seed option, so all of
-                them started from the same seed. And the observation history started with zeros instead of a real reading, which gave
-                an enormous loss in the first update and crashed one run. Both are fixed on the
-                <a href="https://github.com/1sznkaveesh/DreamWaQ" target="_blank" rel="noopener">main branch</a>.
+                The paper compares DreamWaQ with simpler robots. One gets the estimated speed but not the 16 numbers. The simplest
+                gets neither, and in the paper it is far behind: it withstands pushes of 0.51 m/s, and in a walk of 30 minutes it
+                has fallen after 21% of the time on average. I trained both kinds as well, three times each, with pushes that
+                arrive and everything else the same.
             </p>
 
             <p>
-                I am not the first to notice the empty latent: a newer version of the
-                <a href="https://github.com/curieuxjy/go2_dreamwaq" target="_blank" rel="noopener">code I built on</a> describes it, and
-                <a href="https://github.com/Ajaybalaji09/dreamwaq-go2" target="_blank" rel="noopener">another project</a> trains with a much
-                smaller &beta; and notes, from one seed, a better velocity estimate. What I add is the measurement in pairs of
-                runs, and that the falls do not measurably change.
-            </p>
-
-            <h2 id="conclusions">Conclusions</h2>
-
-            <ul>
-                <li><strong>The sampling path is nearly invisible.</strong> The posterior collapses in this configuration, <i>z</i> carries about 0.5% of terrain entropy, and interventions on <i>z</i> move actions by about 3.8%.</li>
-                <li><strong>Neither part of the latent steers the policy usefully.</strong> &mu; encodes some locomotion telemetry but is too small to move the actor, and <i>z</i> moves it slightly, with noise.</li>
-                <li><strong>I found no evidence of terrain imagination in this implementation.</strong> The latent is empty because of how the losses are scaled. Matched scaling fills it and improves the velocity estimate, but not with terrain, and the falls do not measurably change.</li>
-                <li><strong>Reconstruction loss climbs together with terrain difficulty</strong> (r = 0.949). That is a correlation from one run.</li>
-                <li><strong>Long runs can collapse, and I cannot explain why.</strong> It happened once in the deterministic variant and in both long stochastic runs, always after iteration 1,000.</li>
-                <li><strong>The deployment gap is behavioral.</strong> The frozen baseline falls in 3.62% of episodes with estimated velocity vs. 1.20% with true velocity.</li>
-                <li><strong>Removing AdaBoot did not reduce the falls.</strong> It reached 4.41% (estimated) and 5.62% (true), failed both thresholds and trained less stably. The investigation is closed.</li>
-            </ul>
-
-            <p>
-                The most useful result is the negative one. The actor learns to walk across the training terrains even though its latent
-                carries almost no terrain information. A strong terrain signal should have shown up in the probes and interventions, and
-                it did not. Both repairs that looked plausible, matched loss scaling and training without AdaBoot, failed to reduce the
-                falls.
+                In my tests they are not behind. The simplest robot withstands 1.63 m/s and lasts for 99% of the
+                30 minutes. The one with the estimated speed reaches 1.6 m/s and 99%, and DreamWaQ
+                1.4 m/s and 96%. DreamWaQ is better than the simplest robot at keeping to the speed it is told to walk
+                at. It is off by 0.11 m/s, the simplest robot by 0.13 m/s. But the robot with only the estimated speed does
+                that about as well, with 0.11 m/s.
             </p>
 
             <p>
-                <strong>Where I stopped.</strong> The scaling explains why the latent was empty. What would make it describe the terrain
-                is still open: even a second of past observations tells the small network little about it (0.28 to 0.30).
+                I thought the lost pushes might be the reason for the paper's order, so I trained both simpler kinds with
+                lost pushes too. In the pushes DreamWaQ is then ahead, but only just: it withstands 1.0 m/s, the robot with the estimated
+                speed 0.93 m/s and the simplest 0.9 m/s. In the paper the lead over the simplest robot
+                is 0.61 m/s, so that does not explain it.
             </p>
 
-            <h2 id="limitations">Limitations</h2>
+            <p>
+                Part of the reason may be the 16 numbers. In my new robots only one to three of them carry any information, and the
+                rest stay empty even with the mistake of my first version corrected. DreamWaQ then knows little more than the robot
+                with only the estimated speed. The paper leaves several settings open, this one too, so its robots may have made more
+                of them. I cannot tell. What all my trainings agree on is that every robot trained with real pushes withstands more than every robot
+                trained with lost ones, whichever kind it is.
+            </p>
 
-            <ul>
-                <li>All probe and intervention results of the first study come from a single checkpoint (iteration 500, seed 1) of a single run. Environment-wise cross-validation guards against temporal leakage, but the probes were not replicated across seeds.</li>
-                <li>The stochastic-vs-deterministic comparison is not a pure sampling ablation, because the encoder head shape also differs.</li>
-                <li>One simulator, one embodiment (Unitree Go2), one reward design, and no real robot.</li>
-                <li>The reconstruction-loss analysis is correlational and uses one run.</li>
-                <li>The paper does not state &beta; or how its losses are reduced, so I cannot say whether its own latent collapses too. The factor of 45 compares with a summed squared error; against the usual Gaussian likelihood it is 22.5. I have not measured the paper's robustness results (push recovery and survival rate) on my policies.</li>
-                <li>This does not overturn DreamWaQ. It characterizes this community implementation and checkpoint; where the paper's setup differs, those differences are exactly where the mechanism could live.</li>
-                <li>The deployment-robustness result uses one training seed. The <code>_s2</code> blocks are a second evaluation seed on the same checkpoint, not a second trained model, so seed-to-seed variance is unmeasured there. In the later pairs, seeds of the same version differ by up to 13 points.</li>
-                <li>The baseline and intervention used different source revisions, and the source-matched iteration-2,000 control was not run because the intervention failed independently. Attribution to AdaBoot alone is therefore limited.</li>
-                <li>The final evaluator disables noise and domain randomization and does not test pushes. No real-robot or push-robustness claim is made.</li>
-            </ul>
-
-            <h2 id="corrections">Corrections</h2>
-
-            <p>I rechecked this page against the code and saved data in December 2026 and corrected these points:</p>
-
-            <ul>
-                <li>An earlier version said the first and last decoder layers froze because gradients vanished. Vanishing gradients cannot freeze the last layer while the layers before it keep learning, and in a separate run with saved diagnostics both layers kept updating. I have withdrawn the claim.</li>
-                <li>It said &mu; steers the policy and that &sigma; encodes more than &mu;. The data show neither.</li>
-                <li>It described the sensitivity tests, the decoder's output and the encoder's inputs incorrectly, and gave 0.50 as the chance level for two R&sup2; scores, where chance is about zero.</li>
-                <li>The caption of Figure 3 described one run, but the figure shows two.</li>
-                <li>It called the 15 controlled runs five seeds per condition. The training script ignored the seed option, so they are five repeats of the same seed and say less about seed-to-seed variation.</li>
-                <li>It said tracking error and fall rate did not differ between the <i>z</i> and &mu; policies in simulation. That script counted every finished episode as a fall, and its results were not saved, so I removed the claim.</li>
-                <li>It reported a single training collapse and left out the two late collapses in the final-phase runs.</li>
-                <li>It said terrain imagination &ldquo;does not operate&rdquo;. One checkpoint of one implementation does not support a claim that strong.</li>
-            </ul>
+            <p>
+                All of this is simulation, and I have not tried it on a real robot. The code and all numbers are on
+                <a href="https://github.com/1sznkaveesh/DreamWaQ" target="_blank" rel="noopener">GitHub</a>.
+            </p>
 
         </div>
 
         <div class="article-end">
             <a class="btn btn-primary" href="https://github.com/1sznkaveesh/DreamWaQ" target="_blank" rel="noopener">Code on GitHub</a>
-            <a class="btn" href="https://github.com/1sznkaveesh/DreamWaQ/tree/first-study" target="_blank" rel="noopener">First study</a>
-            <a class="btn" href="https://arxiv.org/abs/2301.10602" target="_blank" rel="noopener">Original DreamWaQ paper</a>
+            <a class="btn" href="https://github.com/1sznkaveesh/DreamWaQ/tree/ad0043a" target="_blank" rel="noopener">First version</a>
+            <a class="btn" href="https://arxiv.org/abs/2301.10602" target="_blank" rel="noopener">Original paper</a>
         </div>
     </main>
 

@@ -114,18 +114,18 @@
                 </article>
 
                 <article class="entry">
-                    <a class="entry-thumb contain" href="projects/dreamwaq.html" tabindex="-1" aria-hidden="true">
-                        <img src="assets/img/dreamwaq-kl-per-dim.png" alt="" loading="lazy">
+                    <a class="entry-thumb" href="projects/dreamwaq.html" tabindex="-1" aria-hidden="true">
+                        <img src="assets/img/dreamwaq-robot.jpg" alt="" loading="lazy">
                     </a>
                     <div>
-                        <h3 class="entry-title"><a href="projects/dreamwaq.html">What is DreamWaQ's "imagination" actually imagining?</a></h3>
-                        <p class="entry-basis">Reproducing <em>DreamWaQ</em> (Nahrendra et al., ICRA 2023) · Isaac Gym, Unitree Go2</p>
+                        <h3 class="entry-title"><a href="projects/dreamwaq.html">Rebuilding DreamWaQ, and the pushes that never arrived</a></h3>
+                        <p class="entry-basis">Based on <em>DreamWaQ</em> (Nahrendra et al., ICRA 2023) · Isaac Gym, Unitree A1</p>
                         <p class="entry-desc">
-                            DreamWaQ gives a walking robot a learned latent that is meant to capture the terrain under its
-                            feet. After reproducing it, I went looking for that terrain information and couldn't find it.
-                            The latent was empty (0 of 16 dimensions active) because of how the losses are scaled. With matched
-                            scaling it fills, and the velocity estimate gets 21% more accurate, but over five pairs of training
-                            runs the falls do not measurably change (&minus;0.4 points, 95% interval &minus;5.2 to +4.4).
+                            DreamWaQ lets a robot dog walk over rough ground without seeing it. While rebuilding it I found that the
+                            random pushes that should make such robots robust almost never reach them, because of a mistake in the
+                            training code that many projects start from. With a push every second, repairing it lets the robots withstand
+                            1.4 instead of 1.0 m/s. At the usual, lower rates I could not show a clear gain. In my
+                            push tests, simpler robots did at least as well as DreamWaQ, unlike in the paper.
                         </p>
                         <div class="entry-links">
                             <a class="more" href="projects/dreamwaq.html">Read the write-up &rarr;</a>
