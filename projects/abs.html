@@ -124,8 +124,8 @@
                 Most of the failures are not crashes. The robot runs out of time, usually stuck in one place while its two
                 behaviours take turns, one starting to run and the other backing away. It does not remember that this way is
                 blocked. I gave it a small map of what it had already seen and let it plan a way around, and it reached the goal
-                in 94.7% of the runs, up from 76.1% on the same maps. About half of the rescued robots just walked around the
-                outside of the field, though, and planning on a map is an old idea, so I left it there.
+                in 94.7% of the runs, up from 76.1% on the same maps. But 44% of the rescued robots just walked around the
+                outside of the field, and planning on a map is an old idea, so I left it there.
             </p>
 
             <h2>New approach: obstacles that move</h2>
@@ -229,7 +229,8 @@
 
             <p>
                 All of this is simulation, with one robot model and obstacles that walk straight at one speed. I have not tried
-                it on a real robot. The complete tables and every test are on
+                it on a real robot. The tables and the code of the
+                experiments are on
                 <a href="https://github.com/1sznkaveesh/ABS" target="_blank" rel="noopener">GitHub</a>.
             </p>
 
