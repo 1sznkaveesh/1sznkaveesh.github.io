@@ -61,7 +61,7 @@
             <p>
                 It learns this by trial and error in a simulator, where 4,096 robots practise at the same time. A small network
                 looks at the last five moments, a tenth of a second, and estimates how fast the robot is moving, which it cannot
-                measure directly. It also passes on 16 numbers of its own choice that should help to predict what the robot will
+                measure directly. It also passes on 16 numbers of its own choice that should help predict what the robot will
                 feel next. The authors call this imagining the terrain.
             </p>
 
@@ -72,18 +72,18 @@
                 </video>
                 <figcaption>
                     <b>Video 1.</b> My version of DreamWaQ walking up stairs it cannot see. The front legs are blue and the rear
-                    legs red. All six robots have learned the same, but their weight, motors and grip differ a little.
+                    legs red. All six robots run the same trained network, but their weight, motors and grip differ a little.
                 </figcaption>
             </figure>
 
             <h2>Rebuilding it</h2>
 
             <p>
-                My first version was built on somebody else's public code for a newer robot, the Go2. I spent months on the
-                question why the 16 numbers stayed empty there, and the reason was one part of the training that counted 45 times
-                too much. Correcting it made the estimated speed 21% more accurate, but I could not measure fewer falls. Then I
-                noticed that this code also gave the robot a wrong sense of tilt. Which way felt downhill depended on the compass
-                direction it was facing. All my robots had learned with it, so I started again.
+                My first version was built on somebody else's public code for a newer robot, the Go2. I spent months trying
+                to find out why the 16 numbers stayed empty there. The reason was one part of the training that counted 45
+                times too much. Correcting it made the estimated speed 21% more accurate, but it did not measurably reduce
+                the falls. Then I noticed that this code also gave the robot a wrong sense of tilt. Which way felt downhill
+                depended on the compass direction it was facing. All my robots had learned with it, so I started again.
             </p>
 
             <p>
@@ -100,19 +100,21 @@
             <p>
                 To make them robust, the robots are pushed at random during training. In the simulator, a push is just a sudden
                 change of speed. DreamWaQ builds on a public training program called legged_gym, which pushes all robots at once.
-                In the same step it also puts the robots that have just fallen, or whose time is up, back to their start.
+                In the same step it also puts the robots that have just fallen, or whose time is up, back at their starting
+                positions.
             </p>
 
             <p>
                 The simulator accepts only one such change per step. If there are two, the second one counts and the first is
-                forgotten, without any error message. So when even one robot goes back to its start in the step of a push, none
-                of the robots is pushed. And with 4,096 robots, about four go back to their start in every single step.
+                forgotten, without any error message. So when even one robot goes back to its start in the same step as a
+                push, none of the robots is pushed. And with 4,096 robots, about four go back to their start in every single
+                step.
             </p>
 
             <p>
                 I counted it in the unchanged legged_gym. Out of 25 pushes, not one reached the robots. With only 256 robots, 15
-                of the 25 pushes met a robot going back to its start, and those were lost too, while the other 10 arrived. When I
-                made both changes in one go, the pushes reached 99.7% of the 4,096 robots.
+                of the 25 pushes coincided with a robot going back to its start, and those were lost too, while the other 10
+                arrived. When I made both changes in one go, the pushes reached 99.7% of the 4,096 robots.
             </p>
 
             <h2>What it changes</h2>
@@ -137,8 +139,8 @@
                     </div>
                 </div>
                 <figcaption>
-                    <b>Figure 1.</b> Robots still on their feet after a minute of pushes, in %, with 200 robots for each training
-                    and strength.
+                    <b>Figure 1.</b> Robots still on their feet after a minute of pushes, in %, with 200 robots for each
+                    training run and strength.
                 </figcaption>
             </figure>
 
@@ -148,9 +150,9 @@
             </p>
 
             <p>
-                On rough ground with pushes, the robots that hardly ever felt a push in training fall in 27.9% of the rounds of
-                20 seconds, the others in 7.1%. When nobody pushes
-                them, I see no clear difference: 2.3% against 1.7%, and the order changes from training to training.
+                On rough ground with pushes, the robots that hardly ever felt a push in training fall in 27.9% of the
+                20-second rounds, the others in 7.1%. When nobody pushes them, I see no clear difference: 2.3% against 1.7%,
+                and the order changes from one training run to the next.
             </p>
 
             <figure class="wide-block">
@@ -166,15 +168,15 @@
 
             <p>
                 My robots are pushed every second in training, and that is a lot. legged_gym pushes them only every 15 seconds. So I
-                also trained robots with legged_gym itself, three times unchanged and three times with both changes in one go. There the repair
-                did not help: the robots withstand 1.5 m/s unchanged and 1.25 m/s repaired, in a test with pushes
-                forwards, backwards and sideways only.
+                also trained robots with legged_gym itself, three times unchanged and three times with both changes in one
+                go. There the fix did not help: the robots withstand 1.5 m/s without it and 1.25 m/s with it, in a test with
+                pushes forwards, backwards and sideways only.
             </p>
 
             <p>
-                Then I did the same with a push every 4 seconds. The repaired robots
-                withstand 1.92 m/s and the unchanged ones 1.42 m/s. The repaired robot was better in all three pairs, but
-                most of the difference comes from one weak unchanged robot. Three pairs are too few to be sure.
+                Then I did the same with a push every 4 seconds. The robots with the fix withstand 1.92 m/s and the unchanged
+                ones 1.42 m/s. The robot with the fix was better in all three pairs, but most of the difference comes from
+                one weak unchanged robot. Three pairs are too few to be sure.
             </p>
 
             <p>
@@ -183,39 +185,40 @@
                 Those push every 4 to 16 seconds. I read their code but
                 did not run it, and I cannot say whether any of their robots would be better without the mistake. Unitree's own
                 version has not had the problem since December 2024, because it pushes after the robots have gone back to their
-                start. I have not found anyone who describes it.
+                start. I have not found anyone else describing it.
             </p>
 
             <h2>Compared with simpler robots</h2>
 
             <p>
                 The paper compares DreamWaQ with simpler robots. One gets the estimated speed but not the 16 numbers. The simplest
-                gets neither, and in the paper it is far behind: it withstands pushes of 0.51 m/s, and in a walk of 30 minutes it
-                has fallen after 21% of the time on average. I trained both kinds as well, three times each, with pushes that
-                arrive and everything else the same.
+                gets neither, and in the paper it is far behind: it withstands pushes of 0.51 m/s, and on average it falls
+                after 21% of a 30-minute walk. I trained both kinds as well, three times each, with pushes that arrive and
+                everything else the same.
             </p>
 
             <p>
                 In my tests they are not behind. The simplest robot withstands 1.63 m/s and lasts for 99% of the
                 30 minutes. The one with the estimated speed reaches 1.6 m/s and 99%, and DreamWaQ
                 1.4 m/s and 96%. DreamWaQ is better than the simplest robot at keeping to the speed it is told to walk
-                at. It is off by 0.11 m/s, the simplest robot by 0.13 m/s. But the robot with only the estimated speed does
-                that about as well, with 0.11 m/s.
+                at. It is off by 0.11 m/s and the simplest robot by 0.13 m/s. But the robot with only the estimated speed
+                does about as well, at 0.11 m/s.
             </p>
 
             <p>
                 I thought the lost pushes might be the reason for the paper's order, so I trained both simpler kinds with
-                lost pushes too. In the pushes DreamWaQ is then ahead, but only just: it withstands 1.0 m/s, the robot with the estimated
-                speed 0.93 m/s and the simplest 0.9 m/s. In the paper the lead over the simplest robot
-                is 0.61 m/s, so that does not explain it.
+                lost pushes too. DreamWaQ is then ahead, but only just: it withstands 1.0 m/s, against 0.93 m/s for the robot
+                with the estimated speed and 0.9 m/s for the simplest. In the paper the lead over the simplest robot is 0.61
+                m/s, so the lost pushes do not explain the paper's order.
             </p>
 
             <p>
                 Part of the reason may be the 16 numbers. In my new robots only one to three of them carry any information, and the
                 rest stay empty even with the mistake of my first version corrected. DreamWaQ then knows little more than the robot
-                with only the estimated speed. The paper leaves several settings open, this one too, so its robots may have made more
-                of them. I cannot tell. What does hold is that with a push every second in training, every robot that got real pushes
-                withstands more than every robot whose pushes were lost, whichever kind it is.
+                with only the estimated speed. The paper leaves several settings open, including how much weight the training
+                gives these numbers, so its robots may have made more use of them. I cannot tell. What does hold is that with
+                a push every second in training, every robot that got real pushes withstands more than every robot whose
+                pushes were lost, whichever kind it is.
             </p>
 
             <p>

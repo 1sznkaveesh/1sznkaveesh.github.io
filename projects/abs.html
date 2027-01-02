@@ -148,9 +148,9 @@
 
             <p>
                 A real robot is not told these speeds, but it can work them out, because the distances it measures change as
-                things move. I trained a network that remembers the last moments and estimates how fast whatever is in front of
-                the robot is moving. The latest version is a switch that learned with the true speeds, among walking obstacles,
-                and gets these estimates instead once it runs.
+                things move. I trained a network that remembers the last few moments and estimates how fast whatever is in
+                front of the robot is moving. The latest version is a switch that learned with the true speeds, among walking
+                obstacles, and gets these estimates instead once it runs.
             </p>
 
             <figure class="wide-block">
@@ -171,9 +171,9 @@
 
             <p>
                 With perfect sensors, crashes among walking obstacles fall from 38% to 20.6%, while the robot still reaches the
-                goal as often as the original does. Training among walking obstacles brings 7 of those points, and the speed
-                estimate brings the other 10. On a real robot the measured distances would be a bit wrong and a bit late. With
-                such imperfect sensors crashes fall from 43.7% to 28.4%.
+                goal as often as the original does. Training among walking obstacles accounts for 7 of these 17 points, and
+                the speed estimate for the other 10. On a real robot the measured distances would be a bit wrong and a bit
+                late. With such imperfect sensors crashes fall from 43.7% to 28.4%.
             </p>
 
             <figure class="wide-block">
@@ -196,8 +196,8 @@
                     </div>
                 </div>
                 <figcaption>
-                    <b>Figure 1.</b> Crashes when a quarter of the obstacles walk, in % of runs. "Retrained" has only learned
-                    among walking obstacles and gets no speeds. "Memory network" is explained below. The last one is told the
+                    <b>Figure 1.</b> Crashes when a quarter of the obstacles walk, in % of runs. "Retrained" was trained
+                    among walking obstacles but gets no speeds. "Memory network" is explained below. The last one is told the
                     true speeds and shows what would be possible. How early a switch reacts can be adjusted. Every version is
                     compared at the point where it reaches the goal as often as the original, which I estimated from the
                     settings I tested. Imperfect means that distances are typically 13% off and arrive 60 ms late.
@@ -211,13 +211,14 @@
             </p>
 
             <p>
-                The method itself is not new. The memory network in the chart also uses the last moments, but it learned to copy
-                what the switch that is told the true speeds would say. Training a network with information that only the
-                simulator has, so that it can later do without it, is known from
+                The method itself is not new. The memory network in the chart also uses the last few moments, but it learned
+                to copy what the switch that is told the true speeds would say. Training a network with information that only
+                the simulator has, so that it can later do without it, is known from
                 <a href="https://arxiv.org/abs/2107.04034" target="_blank" rel="noopener">RMA</a> and other papers, and
                 <a href="https://arxiv.org/abs/2501.04276" target="_blank" rel="noopener">BAS</a> has compared copying and
-                estimating on ABS, for other unknowns such as extra weight. Before testing I had decided that my version should
-                have at least 3 percentage points fewer crashes than this one with imperfect sensors. Both ended up at 28.4%.
+                estimating on ABS, for other unknowns such as extra weight. Before testing I had decided that, with imperfect
+                sensors, my version should have at least 3 percentage points fewer crashes than the memory network. Both
+                ended up at 28.4%.
             </p>
 
             <p>
